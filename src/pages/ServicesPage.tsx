@@ -1,0 +1,536 @@
+import { useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
+import { Search, Star, Clock, MapPin, ArrowRight, Filter, Grid, List } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+
+export default function ServicesPage() {
+  const [searchParams] = useSearchParams();
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [sortBy, setSortBy] = useState('popular');
+  const [viewMode, setViewMode] = useState('grid');
+  const [priceRange, setPriceRange] = useState({ min: 0, max: 2000 });
+  const [quickFilters, setQuickFilters] = useState({
+    popular: false,
+    discount: false,
+    rating: false,
+    quick: false
+  });
+
+  // Handle search parameter from URL
+  useEffect(() => {
+    const searchQuery = searchParams.get('search');
+    if (searchQuery) {
+      setSearchTerm(searchQuery);
+    }
+  }, [searchParams]);
+
+  const categories = [
+    { id: 'all', name: 'All Services', icon: '🏠', count: 45 },
+    { id: 'beauty', name: 'Beauty Services', icon: '💅', count: 12 },
+    { id: 'plumbing', name: 'Plumbing', icon: '🔧', count: 8 },
+    { id: 'electrical', name: 'Electrical', icon: '⚡', count: 10 },
+    { id: 'carpentry', name: 'Carpentry', icon: '🔨', count: 6 },
+    { id: 'cleaning', name: 'Cleaning', icon: '🧹', count: 15 },
+    { id: 'painting', name: 'Painting', icon: '🎨', count: 7 }
+  ];
+
+  const allServices = [
+    {
+      id: 1,
+      name: 'Hydration Facial',
+      category: 'beauty',
+      price: 799,
+      originalPrice: 999,
+      rating: 4.9,
+      reviewCount: 156,
+      duration: '60 min',
+      description: 'Deep hydrating facial treatment for glowing skin with premium products',
+      provider: 'Beauty Expert Sarah',
+      location: 'Chandigarh',
+      image: 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=300&h=200&fit=crop&crop=face',
+      discount: 20,
+      popular: true
+    },
+    {
+      id: 2,
+      name: 'Pipe Repair & Maintenance',
+      category: 'plumbing',
+      price: 299,
+      originalPrice: 399,
+      rating: 4.8,
+      reviewCount: 89,
+      duration: '45 min',
+      description: 'Professional pipe repair and maintenance service with warranty',
+      provider: 'Plumber Raj Kumar',
+      location: 'Mohali',
+      image: 'https://images.unsplash.com/photo-1621905251918-48416bd8575a?w=300&h=200&fit=crop',
+      discount: 25
+    },
+    {
+      id: 3,
+      name: 'Electrical Wiring',
+      category: 'electrical',
+      price: 599,
+      originalPrice: 799,
+      rating: 4.7,
+      reviewCount: 234,
+      duration: '90 min',
+      description: 'Complete electrical wiring and safety inspection service',
+      provider: 'Electrician Amit',
+      location: 'Panchkula',
+      image: 'https://images.unsplash.com/photo-1621905252507-b35492cc74b4?w=300&h=200&fit=crop',
+      discount: 25
+    },
+    {
+      id: 4,
+      name: 'Home Deep Cleaning',
+      category: 'cleaning',
+      price: 899,
+      originalPrice: 1199,
+      rating: 4.9,
+      reviewCount: 312,
+      duration: '3 hours',
+      description: 'Complete home deep cleaning service with eco-friendly products',
+      provider: 'CleanPro Team',
+      location: 'Chandigarh',
+      image: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=300&h=200&fit=crop',
+      discount: 25,
+      popular: true
+    },
+    {
+      id: 5,
+      name: 'Hair Cut & Styling',
+      category: 'beauty',
+      price: 499,
+      originalPrice: 699,
+      rating: 4.6,
+      reviewCount: 98,
+      duration: '45 min',
+      description: 'Professional hair cutting and styling service at home',
+      provider: 'Stylist Priya',
+      location: 'Mohali',
+      image: 'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=300&h=200&fit=crop',
+      discount: 29
+    },
+    {
+      id: 6,
+      name: 'Furniture Assembly',
+      category: 'carpentry',
+      price: 399,
+      originalPrice: 599,
+      rating: 4.8,
+      reviewCount: 145,
+      duration: '60 min',
+      description: 'Expert furniture assembly and installation service',
+      provider: 'Carpenter Singh',
+      location: 'Panchkula',
+      image: 'https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=300&h=200&fit=crop',
+      discount: 33
+    },
+    {
+      id: 7,
+      name: 'Wall Painting',
+      category: 'painting',
+      price: 1299,
+      originalPrice: 1599,
+      rating: 4.7,
+      reviewCount: 76,
+      duration: '4 hours',
+      description: 'Professional wall painting service with premium paints',
+      provider: 'Painter Suresh',
+      location: 'Mohali',
+      image: 'https://images.unsplash.com/photo-1562259949-e8e7689d7828?w=300&h=200&fit=crop',
+      discount: 19
+    },
+    {
+      id: 8,
+      name: 'Manicure & Pedicure',
+      category: 'beauty',
+      price: 599,
+      originalPrice: 799,
+      rating: 4.8,
+      reviewCount: 203,
+      duration: '75 min',
+      description: 'Complete nail care service with gel polish options',
+      provider: 'Nail Artist Riya',
+      location: 'Chandigarh',
+      image: 'https://images.unsplash.com/photo-1604654894610-df63bc536371?w=300&h=200&fit=crop',
+      discount: 25,
+      popular: true
+    }
+  ];
+
+  const filteredServices = allServices.filter(service => {
+    const matchesSearch = service.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         service.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         service.provider.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesCategory = selectedCategory === 'all' || service.category === selectedCategory;
+    const matchesPrice = service.price >= priceRange.min && service.price <= priceRange.max;
+    
+    // Quick filters logic
+    const matchesQuickFilters = 
+      (!quickFilters.popular || service.popular) &&
+      (!quickFilters.discount || service.discount) &&
+      (!quickFilters.rating || service.rating >= 4.5) &&
+      (!quickFilters.quick || service.duration.includes('min') && parseInt(service.duration) < 60);
+    
+    return matchesSearch && matchesCategory && matchesPrice && matchesQuickFilters;
+  }).sort((a, b) => {
+    switch (sortBy) {
+      case 'price-low': return a.price - b.price;
+      case 'price-high': return b.price - a.price;
+      case 'rating': return b.rating - a.rating;
+      case 'popular': return (b.popular ? 1 : 0) - (a.popular ? 1 : 0);
+      default: return b.reviewCount - a.reviewCount;
+    }
+  });
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      {/* Hero Section */}
+      <div className="bg-gradient-to-br from-primary-600 via-primary-700 to-secondary-600 text-white py-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <motion.div 
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="text-center"
+          >
+            <h1 className="text-4xl md:text-6xl font-bold mb-6 bg-gradient-to-r from-white to-primary-100 bg-clip-text text-transparent">
+              All Services
+            </h1>
+            <p className="text-xl md:text-2xl text-primary-100 max-w-3xl mx-auto mb-8">
+              Discover our complete range of professional home services delivered to your doorstep
+            </p>
+            <div className="flex flex-wrap justify-center items-center gap-8 text-sm">
+              <div className="flex items-center space-x-2">
+                <div className="w-3 h-3 bg-green-400 rounded-full animate-pulse"></div>
+                <span>500+ Services</span>
+              </div>
+              <div className="flex items-center space-x-2">
+                <div className="w-3 h-3 bg-blue-400 rounded-full animate-pulse"></div>
+                <span>Expert Professionals</span>
+              </div>
+              <div className="flex items-center space-x-2">
+                <div className="w-3 h-3 bg-yellow-400 rounded-full animate-pulse"></div>
+                <span>Same Day Service</span>
+              </div>
+              <div className="flex items-center space-x-2">
+                <div className="w-3 h-3 bg-pink-400 rounded-full animate-pulse"></div>
+                <span>Satisfaction Guaranteed</span>
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      </div>
+
+      {/* Main Content Layout */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="flex flex-col lg:flex-row gap-8">
+          
+          {/* Left Side - Filters */}
+          <div className="lg:w-80">
+            <motion.div 
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              className="bg-white rounded-2xl shadow-sm p-6 sticky top-8"
+            >
+              <div className="flex items-center space-x-2 mb-6">
+                <Filter className="h-5 w-5 text-primary-600" />
+                <h3 className="text-lg font-semibold text-gray-900">Filters</h3>
+              </div>
+
+              {/* Categories */}
+              <div className="mb-6">
+                <h4 className="font-semibold text-gray-900 mb-3">Categories</h4>
+                <div className="space-y-2">
+                  {categories.map(category => (
+                    <button
+                      key={category.id}
+                      onClick={() => setSelectedCategory(category.id)}
+                      className={`w-full flex items-center justify-between p-3 rounded-lg text-left transition-colors ${
+                        selectedCategory === category.id 
+                          ? 'bg-primary-50 text-primary-700 border border-primary-200' 
+                          : 'hover:bg-gray-50'
+                      }`}
+                    >
+                      <div className="flex items-center space-x-3">
+                        <span className="text-xl">{category.icon}</span>
+                        <span className="font-medium">{category.name}</span>
+                      </div>
+                      <span className="text-sm text-gray-500">({category.count})</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Price Range */}
+              <div className="mb-6">
+                <h4 className="font-semibold text-gray-900 mb-3">Price Range</h4>
+                <div className="space-y-3">
+                  <div className="flex items-center space-x-3">
+                    <input
+                      type="number"
+                      placeholder="Min"
+                      value={priceRange.min || ''}
+                      onChange={(e) => setPriceRange({ ...priceRange, min: e.target.value ? Number(e.target.value) : 0 })}
+                      className="w-20 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                    />
+                    <span className="text-gray-500">to</span>
+                    <input
+                      type="number"
+                      placeholder="Max"
+                      value={priceRange.max || ''}
+                      onChange={(e) => setPriceRange({ ...priceRange, max: e.target.value ? Number(e.target.value) : 2000 })}
+                      className="w-20 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { label: 'Under ₹500', min: 0, max: 500 },
+                      { label: '₹500-₹1000', min: 500, max: 1000 },
+                      { label: '₹1000+', min: 1000, max: 2000 }
+                    ].map(range => (
+                      <button
+                        key={range.label}
+                        onClick={() => setPriceRange({ min: range.min, max: range.max })}
+                        className={`px-3 py-1 text-sm border rounded-lg transition-colors ${
+                          priceRange.min === range.min && priceRange.max === range.max
+                            ? 'border-primary-500 bg-primary-50 text-primary-600'
+                            : 'border-gray-300 hover:border-primary-300 hover:text-primary-600'
+                        }`}
+                      >
+                        {range.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="text-xs text-gray-500 mt-2">
+                    Current range: ₹{priceRange.min} - ₹{priceRange.max}
+                  </div>
+                </div>
+              </div>
+
+              {/* Sort By */}
+              <div className="mb-6">
+                <h4 className="font-semibold text-gray-900 mb-3">Sort By</h4>
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                >
+                  <option value="popular">Most Popular</option>
+                  <option value="price-low">Price: Low to High</option>
+                  <option value="price-high">Price: High to Low</option>
+                  <option value="rating">Highest Rated</option>
+                  <option value="reviews">Most Reviewed</option>
+                </select>
+              </div>
+
+              {/* Quick Filters */}
+              <div>
+                <h4 className="font-semibold text-gray-900 mb-3">Quick Filters</h4>
+                <div className="space-y-2">
+                  {[
+                    { label: 'Popular Services', key: 'popular' as keyof typeof quickFilters },
+                    { label: 'Discounted', key: 'discount' as keyof typeof quickFilters },
+                    { label: 'Highly Rated (4.5+)', key: 'rating' as keyof typeof quickFilters },
+                    { label: 'Quick Service (<1hr)', key: 'quick' as keyof typeof quickFilters }
+                  ].map(filter => (
+                    <label key={filter.key} className="flex items-center space-x-3 cursor-pointer">
+                      <input 
+                        type="checkbox" 
+                        checked={quickFilters[filter.key]}
+                        onChange={(e) => setQuickFilters(prev => ({
+                          ...prev,
+                          [filter.key]: e.target.checked
+                        }))}
+                        className="rounded text-primary-600 focus:ring-primary-500" 
+                      />
+                      <span className="text-sm text-gray-700">{filter.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              {/* Clear Filters */}
+              <button
+                onClick={() => {
+                  setSelectedCategory('all');
+                  setPriceRange({ min: 0, max: 2000 });
+                  setSortBy('popular');
+                  setSearchTerm('');
+                  setQuickFilters({
+                    popular: false,
+                    discount: false,
+                    rating: false,
+                    quick: false
+                  });
+                }}
+                className="w-full mt-6 py-2 text-sm text-gray-600 hover:text-primary-600 transition-colors"
+              >
+                Clear All Filters
+              </button>
+            </motion.div>
+          </div>
+
+          {/* Right Side - Services Grid */}
+          <div className="flex-1 lg:pl-8">
+            {/* Search Bar */}
+            <motion.div 
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mb-6"
+            >
+              <div className="relative">
+                <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 h-6 w-6" />
+                <input
+                  type="text"
+                  placeholder="Search for services, providers, or descriptions..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="w-full pl-12 pr-4 py-4 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500 shadow-sm text-lg"
+                />
+              </div>
+            </motion.div>
+
+            {/* Results Header */}
+            <div className="flex justify-between items-center mb-6">
+              <div>
+                <h2 className="text-2xl font-bold text-gray-900">Available Services</h2>
+                <p className="text-gray-600 mt-1">
+                  {filteredServices.length} service{filteredServices.length !== 1 ? 's' : ''} found
+                  {selectedCategory !== 'all' && ` in ${categories.find(c => c.id === selectedCategory)?.name}`}
+                </p>
+              </div>
+              <div className="flex items-center space-x-2">
+                <button
+                  onClick={() => setViewMode('grid')}
+                  className={`p-2 rounded-lg ${viewMode === 'grid' ? 'bg-primary-100 text-primary-600' : 'text-gray-400 hover:text-gray-600'}`}
+                >
+                  <Grid className="h-5 w-5" />
+                </button>
+                <button
+                  onClick={() => setViewMode('list')}
+                  className={`p-2 rounded-lg ${viewMode === 'list' ? 'bg-primary-100 text-primary-600' : 'text-gray-400 hover:text-gray-600'}`}
+                >
+                  <List className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Services Grid/List */}
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.2 }}
+              className={viewMode === 'grid' 
+                ? "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-2 gap-6"
+                : "space-y-4"
+              }
+            >
+              {filteredServices.map((service, index) => (
+                <motion.div
+                  key={service.id}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: index * 0.1 }}
+                  className={`bg-white rounded-2xl shadow-sm hover:shadow-xl transition-all duration-300 overflow-hidden group ${
+                    viewMode === 'list' ? 'flex' : ''
+                  }`}
+                >
+                  <div className={viewMode === 'list' ? 'w-48 flex-shrink-0' : ''}>
+                    <div className="relative">
+                      <img
+                        src={service.image}
+                        alt={service.name}
+                        className={`object-cover group-hover:scale-105 transition-transform duration-300 ${
+                          viewMode === 'list' ? 'w-full h-40' : 'w-full h-48'
+                        }`}
+                      />
+                      {service.discount && (
+                        <div className="absolute top-3 left-3 bg-red-500 text-white px-2 py-1 rounded-lg text-sm font-semibold">
+                          {service.discount}% OFF
+                        </div>
+                      )}
+                      {service.popular && (
+                        <div className="absolute top-3 right-3 bg-yellow-400 text-gray-900 px-2 py-1 rounded-lg text-sm font-semibold">
+                          Popular
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="p-6 flex-1">
+                    <div className="flex justify-between items-start mb-3">
+                      <div>
+                        <h3 className="text-xl font-bold text-gray-900 mb-1 group-hover:text-primary-600 transition-colors">
+                          {service.name}
+                        </h3>
+                        <p className="text-gray-600 text-sm">{service.provider}</p>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-2xl font-bold text-primary-600">₹{service.price}</div>
+                        {service.originalPrice && (
+                          <div className="text-gray-400 line-through text-sm">₹{service.originalPrice}</div>
+                        )}
+                      </div>
+                    </div>
+
+                    <p className="text-gray-600 mb-4 line-clamp-2">{service.description}</p>
+
+                    <div className="flex items-center justify-between mb-4 text-sm text-gray-500">
+                      <div className="flex items-center space-x-4">
+                        <div className="flex items-center space-x-1">
+                          <Star className="h-4 w-4 text-yellow-400 fill-current" />
+                          <span className="font-medium text-gray-700">{service.rating}</span>
+                          <span>({service.reviewCount})</span>
+                        </div>
+                        <div className="flex items-center space-x-1">
+                          <Clock className="h-4 w-4" />
+                          <span>{service.duration}</span>
+                        </div>
+                      </div>
+                      <div className="flex items-center space-x-1">
+                        <MapPin className="h-4 w-4" />
+                        <span>{service.location}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex space-x-3">
+                      <Link
+                        to={`/services/${service.id}`}
+                        className="flex-1 bg-primary-600 text-white py-3 px-4 rounded-lg hover:bg-primary-700 transition-colors font-medium text-center"
+                      >
+                        Book Now
+                      </Link>
+                      <Link
+                        to={`/services/${service.id}`}
+                        className="flex items-center justify-center px-4 py-3 border border-gray-200 rounded-lg hover:border-primary-300 hover:text-primary-600 transition-colors"
+                      >
+                        <ArrowRight className="h-4 w-4" />
+                      </Link>
+                    </div>
+                  </div>
+                </motion.div>
+              ))}
+            </motion.div>
+
+            {filteredServices.length === 0 && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                className="text-center py-12"
+              >
+                <div className="text-6xl mb-4">🔍</div>
+                <h3 className="text-xl font-semibold text-gray-900 mb-2">No services found</h3>
+                <p className="text-gray-600">Try adjusting your search or filter criteria</p>
+              </motion.div>
+            )}
+          </div>
+
+
+        </div>
+      </div>
+    </div>
+  );
+}

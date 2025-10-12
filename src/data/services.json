@@ -1,0 +1,860 @@
+{
+  "categories": [
+    {
+      "id": "beauty",
+      "name": "Beauty Services",
+      "description": "Professional beauty treatments at your doorstep",
+      "icon": "Scissors",
+      "color": "pink",
+      "image": "https://images.unsplash.com/photo-1560066984-138dadb4c035?w=600&h=400&fit=crop"
+    },
+    {
+      "id": "plumbing",
+      "name": "Plumbing",
+      "description": "Expert plumbing repairs and installations",
+      "icon": "Wrench",
+      "color": "blue",
+      "image": "https://images.unsplash.com/photo-1585704032915-c3400ca199e7?w=600&h=400&fit=crop"
+    },
+    {
+      "id": "electrical",
+      "name": "Electrical",
+      "description": "Safe and reliable electrical work",
+      "icon": "Zap",
+      "color": "yellow",
+      "image": "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=600&h=400&fit=crop"
+    },
+    {
+      "id": "carpentry",
+      "name": "Carpentry",
+      "description": "Custom furniture and woodwork solutions",
+      "icon": "Hammer",
+      "color": "orange",
+      "image": "https://images.unsplash.com/photo-1583394838336-acd977736f90?w=600&h=400&fit=crop"
+    },
+    {
+      "id": "cleaning",
+      "name": "Cleaning",
+      "description": "Professional home and office cleaning",
+      "icon": "Home",
+      "color": "green",
+      "image": "https://images.unsplash.com/photo-1558618047-3c8c76ca7d13?w=600&h=400&fit=crop"
+    },
+    {
+      "id": "painting",
+      "name": "Painting",
+      "description": "Interior and exterior painting services",
+      "icon": "Paintbrush",
+      "color": "purple",
+      "image": "https://images.unsplash.com/photo-1562259949-e8e7689d7828?w=600&h=400&fit=crop"
+    },
+    {
+      "id": "travel",
+      "name": "Travel Packages",
+      "description": "Complete travel and tour packages",
+      "icon": "MapPin",
+      "color": "indigo",
+      "image": "https://images.unsplash.com/photo-1488646953014-85cb44e25828?w=600&h=400&fit=crop"
+    },
+    {
+      "id": "maid",
+      "name": "Maid Services", 
+      "description": "Professional domestic help services",
+      "icon": "Users",
+      "color": "teal",
+      "image": "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=600&h=400&fit=crop"
+    }
+  ],
+  "services": [
+    {
+      "id": 1,
+      "name": "Hydration Facial",
+      "categoryId": "beauty",
+      "price": 799.2,
+      "originalPrice": 999,
+      "discount": 20,
+      "rating": 4.8,
+      "reviewCount": 245,
+      "duration": "60 mins",
+      "description": "Deep hydrating facial for glowing skin",
+      "longDescription": "Our signature hydration facial is designed to restore moisture and radiance to your skin. Using premium products and advanced techniques, our certified beauticians will leave your skin feeling refreshed and glowing.",
+      "images": [
+        "https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=600&h=400&fit=crop",
+        "https://images.unsplash.com/photo-1559599101-f09722fb4948?w=600&h=400&fit=crop"
+      ],
+      "features": [
+        "Deep skin cleansing",
+        "Hydrating mask application", 
+        "Face massage",
+        "Moisturizer application"
+      ],
+      "benefits": [
+        "Improved skin hydration",
+        "Reduced fine lines",
+        "Enhanced skin glow",
+        "Relaxation and stress relief"
+      ],
+      "process": [
+        {
+          "step": 1,
+          "title": "Skin Analysis",
+          "description": "Professional assessment of your skin type and condition"
+        },
+        {
+          "step": 2,
+          "title": "Deep Cleansing",
+          "description": "Thorough cleansing to remove impurities and makeup"
+        },
+        {
+          "step": 3,
+          "title": "Hydrating Treatment",
+          "description": "Application of hydrating serums and masks"
+        },
+        {
+          "step": 4,
+          "title": "Finishing Touch",
+          "description": "Moisturizer and sun protection application"
+        }
+      ],
+      "provider": {
+        "name": "Beauty Experts Chandigarh",
+        "rating": 4.9,
+        "experience": "5+ years",
+        "services": 150,
+        "location": "Chandigarh",
+        "verified": true
+      },
+      "reviews": [
+        {
+          "id": 1,
+          "user": "Priya Sharma",
+          "rating": 5,
+          "comment": "Amazing service! My skin feels so hydrated and glowing.",
+          "date": "2025-09-15"
+        },
+        {
+          "id": 2,
+          "user": "Neha Gupta",
+          "rating": 4,
+          "comment": "Professional service, very satisfied with the results.",
+          "date": "2025-09-10"
+        }
+      ],
+      "faqs": [
+        {
+          "question": "How long does the facial take?",
+          "answer": "The complete hydration facial takes approximately 60 minutes."
+        },
+        {
+          "question": "Is this suitable for sensitive skin?",
+          "answer": "Yes, we use gentle products suitable for all skin types including sensitive skin."
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Brightening Facial",
+      "categoryId": "beauty",
+      "price": 999,
+      "originalPrice": 999,
+      "discount": 0,
+      "rating": 4.7,
+      "reviewCount": 189,
+      "duration": "70 mins",
+      "description": "Brightening facial for luminous skin",
+      "longDescription": "Transform your complexion with our advanced brightening facial that targets dark spots and uneven skin tone for a radiant, luminous finish.",
+      "images": [
+        "https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?w=600&h=400&fit=crop",
+        "https://images.unsplash.com/photo-1559599101-f09722fb4948?w=600&h=400&fit=crop"
+      ],
+      "features": [
+        "Vitamin C treatment",
+        "Exfoliation",
+        "Brightening mask",
+        "Anti-aging serum"
+      ],
+      "benefits": [
+        "Reduced dark spots",
+        "Even skin tone",
+        "Brighter complexion",
+        "Youthful appearance"
+      ],
+      "process": [
+        {
+          "step": 1,
+          "title": "Skin Preparation",
+          "description": "Gentle cleansing and preparation"
+        },
+        {
+          "step": 2,
+          "title": "Exfoliation",
+          "description": "Removal of dead skin cells"
+        },
+        {
+          "step": 3,
+          "title": "Brightening Treatment",
+          "description": "Vitamin C and brightening serum application"
+        },
+        {
+          "step": 4,
+          "title": "Protection",
+          "description": "SPF and moisturizer application"
+        }
+      ],
+      "provider": {
+        "name": "Beauty Experts Chandigarh",
+        "rating": 4.9,
+        "experience": "5+ years",
+        "services": 150,
+        "location": "Chandigarh",
+        "verified": true
+      },
+      "reviews": [
+        {
+          "id": 1,
+          "user": "Anjali Singh",
+          "rating": 5,
+          "comment": "Excellent brightening treatment! Visible results after first session.",
+          "date": "2025-09-12"
+        }
+      ],
+      "faqs": [
+        {
+          "question": "How often should I get this facial?",
+          "answer": "For best results, we recommend once every 3-4 weeks."
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Sensitive Skin Facial",
+      "categoryId": "beauty", 
+      "price": 999,
+      "originalPrice": 999,
+      "discount": 0,
+      "rating": 4.6,
+      "reviewCount": 156,
+      "duration": "60 mins",
+      "description": "Gentle facial specially designed for sensitive skin",
+      "longDescription": "Our specially formulated sensitive skin facial uses the gentlest products and techniques to cleanse, nourish, and protect delicate skin without irritation.",
+      "images": [
+        "https://images.unsplash.com/photo-1616394584738-fc6e612e71b9?w=600&h=400&fit=crop"
+      ],
+      "features": [
+        "Hypoallergenic products",
+        "Gentle cleansing", 
+        "Soothing treatment",
+        "Barrier repair"
+      ],
+      "benefits": [
+        "Reduced irritation",
+        "Strengthened skin barrier",
+        "Improved comfort",
+        "Healthy skin balance"
+      ],
+      "process": [
+        {
+          "step": 1,
+          "title": "Gentle Assessment",
+          "description": "Careful evaluation of skin sensitivity"
+        },
+        {
+          "step": 2,
+          "title": "Mild Cleansing",
+          "description": "Using ultra-gentle, fragrance-free products"
+        },
+        {
+          "step": 3,
+          "title": "Soothing Treatment",
+          "description": "Application of calming and healing ingredients"
+        },
+        {
+          "step": 4,
+          "title": "Protective Finish",
+          "description": "Gentle moisturizer and barrier protection"
+        }
+      ],
+      "provider": {
+        "name": "Beauty Experts Chandigarh",
+        "rating": 4.9,
+        "experience": "5+ years", 
+        "services": 150,
+        "location": "Chandigarh",
+        "verified": true
+      },
+      "reviews": [
+        {
+          "id": 1,
+          "user": "Kavya Mehta",
+          "rating": 5,
+          "comment": "Perfect for my sensitive skin! No irritation at all.",
+          "date": "2025-09-08"
+        }
+      ],
+      "faqs": [
+        {
+          "question": "What products do you use?",
+          "answer": "We use only hypoallergenic, dermatologically tested products for sensitive skin."
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Deep Cleansing Facial",
+      "categoryId": "beauty",
+      "price": 1039.2,
+      "originalPrice": 1299,
+      "discount": 20,
+      "rating": 4.9,
+      "reviewCount": 298,
+      "duration": "90 mins",
+      "description": "Intensive deep cleansing facial for problematic skin",
+      "longDescription": "Our most comprehensive facial treatment that provides deep pore cleansing, blackhead removal, and skin purification for a clearer, healthier complexion.",
+      "images": [
+        "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=600&h=400&fit=crop"
+      ],
+      "features": [
+        "Deep pore cleansing",
+        "Blackhead extraction",
+        "Steam treatment",
+        "Purifying mask"
+      ],
+      "benefits": [
+        "Cleaner pores",
+        "Reduced blackheads",
+        "Smoother skin texture",
+        "Prevention of breakouts"
+      ],
+      "process": [
+        {
+          "step": 1,
+          "title": "Double Cleansing",
+          "description": "Thorough removal of impurities and makeup"
+        },
+        {
+          "step": 2,
+          "title": "Steam Treatment",
+          "description": "Opening pores for deep cleaning"
+        },
+        {
+          "step": 3,
+          "title": "Extraction",
+          "description": "Professional removal of blackheads and whiteheads"
+        },
+        {
+          "step": 4,
+          "title": "Purification",
+          "description": "Clarifying mask and toner application"
+        }
+      ],
+      "provider": {
+        "name": "Beauty Experts Chandigarh", 
+        "rating": 4.9,
+        "experience": "5+ years",
+        "services": 150,
+        "location": "Chandigarh",
+        "verified": true
+      },
+      "reviews": [
+        {
+          "id": 1,
+          "user": "Riya Kapoor",
+          "rating": 5,
+          "comment": "Best deep cleansing facial ever! My skin feels amazing.",
+          "date": "2025-09-05"
+        }
+      ],
+      "faqs": [
+        {
+          "question": "Is extraction painful?",
+          "answer": "Our professionals use gentle techniques to minimize discomfort during extraction."
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Pipe Repair & Installation",
+      "categoryId": "plumbing",
+      "price": 350,
+      "originalPrice": 350,
+      "discount": 0,
+      "rating": 4.8,
+      "reviewCount": 412,
+      "duration": "60-120 mins",
+      "description": "Professional pipe repair and installation services",
+      "longDescription": "Expert plumbing services for all types of pipe repairs, replacements, and new installations with high-quality materials and workmanship.",
+      "images": [
+        "https://images.unsplash.com/photo-1585704032915-c3400ca199e7?w=600&h=400&fit=crop"
+      ],
+      "features": [
+        "All pipe types",
+        "Quality materials",
+        "Professional tools",
+        "Clean workspace"
+      ],
+      "benefits": [
+        "No water leakage",
+        "Improved water pressure",
+        "Long-lasting solution",
+        "Professional guarantee"
+      ],
+      "process": [
+        {
+          "step": 1,
+          "title": "Inspection",
+          "description": "Thorough assessment of plumbing issue"
+        },
+        {
+          "step": 2,
+          "title": "Material Selection",
+          "description": "Choose appropriate pipes and fittings"
+        },
+        {
+          "step": 3,
+          "title": "Installation/Repair",
+          "description": "Professional repair or installation work"
+        },
+        {
+          "step": 4,
+          "title": "Testing",
+          "description": "Complete system testing and cleanup"
+        }
+      ],
+      "provider": {
+        "name": "Expert Plumbers Chandigarh",
+        "rating": 4.8,
+        "experience": "8+ years",
+        "services": 89,
+        "location": "Chandigarh",
+        "verified": true
+      },
+      "reviews": [
+        {
+          "id": 1,
+          "user": "Rohit Kumar",
+          "rating": 5,
+          "comment": "Quick and efficient service. Problem solved permanently!",
+          "date": "2025-09-14"
+        }
+      ],
+      "faqs": [
+        {
+          "question": "Do you provide warranty?",
+          "answer": "Yes, we provide 1 year warranty on all pipe installation work."
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Fan Installation & Repair",
+      "categoryId": "electrical",
+      "price": 240,
+      "originalPrice": 300,
+      "discount": 20,
+      "rating": 4.7,
+      "reviewCount": 287,
+      "duration": "45-90 mins",
+      "description": "Professional ceiling fan installation and repair",
+      "longDescription": "Complete ceiling fan services including installation, repair, and maintenance by certified electricians with safety guarantee.",
+      "images": [
+        "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=600&h=400&fit=crop"
+      ],
+      "features": [
+        "All fan types",
+        "Safety certified",
+        "Quality wiring",
+        "Speed regulation"
+      ],
+      "benefits": [
+        "Safe installation",
+        "Optimal performance",
+        "Energy efficiency",
+        "Professional service"
+      ],
+      "process": [
+        {
+          "step": 1,
+          "title": "Safety Check",
+          "description": "Electrical system inspection"
+        },
+        {
+          "step": 2,
+          "title": "Mounting",
+          "description": "Secure ceiling bracket installation"
+        },
+        {
+          "step": 3,
+          "title": "Wiring",
+          "description": "Professional electrical connections"
+        },
+        {
+          "step": 4,
+          "title": "Testing",
+          "description": "Speed and functionality testing"
+        }
+      ],
+      "provider": {
+        "name": "Certified Electricians Chandigarh",
+        "rating": 4.9,
+        "experience": "6+ years",
+        "services": 76,
+        "location": "Chandigarh", 
+        "verified": true
+      },
+      "reviews": [
+        {
+          "id": 1,
+          "user": "Ankush Sharma",
+          "rating": 5,
+          "comment": "Professional installation. Fan works perfectly!",
+          "date": "2025-09-11"
+        }
+      ],
+      "faqs": [
+        {
+          "question": "Do you install all fan types?",
+          "answer": "Yes, we install ceiling fans, exhaust fans, and decorative fans."
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Door Installation",
+      "categoryId": "carpentry",
+      "price": 500,
+      "originalPrice": 500,
+      "discount": 0,
+      "rating": 4.6,
+      "reviewCount": 167,
+      "duration": "120-180 mins",
+      "description": "Professional door installation and fitting services",
+      "longDescription": "Expert door installation services for all door types including wooden, metal, and composite doors with precise fitting and finishing.",
+      "images": [
+        "https://images.unsplash.com/photo-1583394838336-acd977736f90?w=600&h=400&fit=crop"
+      ],
+      "features": [
+        "All door types",
+        "Precise measurements",
+        "Quality hardware",
+        "Perfect alignment"
+      ],
+      "benefits": [
+        "Secure fitting",
+        "Smooth operation",
+        "Enhanced security",
+        "Professional finish"
+      ],
+      "process": [
+        {
+          "step": 1,
+          "title": "Measurement",
+          "description": "Accurate door frame measurement"
+        },
+        {
+          "step": 2,
+          "title": "Preparation",
+          "description": "Frame preparation and adjustment"
+        },
+        {
+          "step": 3,
+          "title": "Installation",
+          "description": "Professional door hanging and alignment"
+        },
+        {
+          "step": 4,
+          "title": "Hardware",
+          "description": "Lock and handle installation"
+        }
+      ],
+      "provider": {
+        "name": "Master Carpenters Chandigarh",
+        "rating": 4.7,
+        "experience": "10+ years",
+        "services": 45,
+        "location": "Chandigarh",
+        "verified": true
+      },
+      "reviews": [
+        {
+          "id": 1,
+          "user": "Neha Sharma",
+          "rating": 5,
+          "comment": "Perfect installation! Door fits perfectly and looks great.",
+          "date": "2025-09-07"
+        }
+      ],
+      "faqs": [
+        {
+          "question": "Do you provide doors or just installation?",
+          "answer": "We provide both door supply and installation services as per requirement."
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Deep House Cleaning",
+      "categoryId": "cleaning",
+      "price": 1200,
+      "originalPrice": 1200,
+      "discount": 0,
+      "rating": 4.9,
+      "reviewCount": 534,
+      "duration": "3-4 hours",
+      "description": "Complete deep cleaning service for your home",
+      "longDescription": "Comprehensive deep cleaning service that covers every corner of your home including detailed cleaning of all rooms, bathrooms, kitchen, and common areas.",
+      "images": [
+        "https://images.unsplash.com/photo-1558618047-3c8c76ca7d13?w=600&h=400&fit=crop"
+      ],
+      "features": [
+        "All rooms cleaning",
+        "Bathroom sanitization",
+        "Kitchen deep clean",
+        "Eco-friendly products"
+      ],
+      "benefits": [
+        "Spotless home",
+        "Healthy environment",
+        "Time saving",
+        "Professional results"
+      ],
+      "process": [
+        {
+          "step": 1,
+          "title": "Assessment",
+          "description": "Complete home inspection and planning"
+        },
+        {
+          "step": 2,
+          "title": "Preparation",
+          "description": "Setting up equipment and materials"
+        },
+        {
+          "step": 3,
+          "title": "Deep Cleaning",
+          "description": "Systematic room-by-room deep cleaning"
+        },
+        {
+          "step": 4,
+          "title": "Final Check",
+          "description": "Quality inspection and touch-ups"
+        }
+      ],
+      "provider": {
+        "name": "Professional Cleaners Chandigarh",
+        "rating": 4.8,
+        "experience": "4+ years",
+        "services": 234,
+        "location": "Chandigarh",
+        "verified": true
+      },
+      "reviews": [
+        {
+          "id": 1,
+          "user": "Rohit Singh",
+          "rating": 5,
+          "comment": "Amazing deep cleaning! House looks brand new.",
+          "date": "2025-09-13"
+        }
+      ],
+      "faqs": [
+        {
+          "question": "What areas are covered?",
+          "answer": "All rooms, bathrooms, kitchen, balconies, and common areas are included."
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Himachal Tour Package",
+      "categoryId": "travel",
+      "price": 4999,
+      "originalPrice": 5999,
+      "discount": 17,
+      "rating": 4.7,
+      "reviewCount": 89,
+      "duration": "3 Days 2 Nights",
+      "description": "Complete Himachal Pradesh tour package",
+      "longDescription": "Explore the beautiful valleys of Himachal Pradesh with our carefully crafted tour package including accommodation, meals, transportation, and sightseeing.",
+      "images": [
+        "https://images.unsplash.com/photo-1488646953014-85cb44e25828?w=600&h=400&fit=crop"
+      ],
+      "features": [
+        "Hotel accommodation",
+        "All meals included",
+        "Transportation",
+        "Sightseeing tours"
+      ],
+      "benefits": [
+        "Stress-free travel",
+        "Local expertise",
+        "Cost effective",
+        "Memorable experience"
+      ],
+      "process": [
+        {
+          "step": 1,
+          "title": "Booking",
+          "description": "Package booking and customization"
+        },
+        {
+          "step": 2,
+          "title": "Preparation",
+          "description": "Travel arrangements and documentation"
+        },
+        {
+          "step": 3,
+          "title": "Journey",
+          "description": "Guided tour with professional support"
+        },
+        {
+          "step": 4,
+          "title": "Experience",
+          "description": "Memorable travel experience and return"
+        }
+      ],
+      "provider": {
+        "name": "Himachal Travel Experts",
+        "rating": 4.8,
+        "experience": "12+ years",
+        "services": 23,
+        "location": "Chandigarh",
+        "verified": true
+      },
+      "reviews": [
+        {
+          "id": 1,
+          "user": "Vikram Patel",
+          "rating": 5,
+          "comment": "Wonderful experience! Well organized trip.",
+          "date": "2025-09-01"
+        }
+      ],
+      "faqs": [
+        {
+          "question": "What is included in the package?",
+          "answer": "Hotels, meals, transport, and sightseeing are all included."
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Maid Service - Daily",
+      "categoryId": "maid",
+      "price": 99,
+      "originalPrice": 99,
+      "discount": 0,
+      "rating": 4.5,
+      "reviewCount": 445,
+      "duration": "2-3 hours daily",
+      "description": "Professional daily maid service for your home",
+      "longDescription": "Reliable daily maid service providing regular cleaning, organizing, and maintenance of your home with trained and verified domestic help.",
+      "images": [
+        "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=600&h=400&fit=crop"
+      ],
+      "features": [
+        "Verified staff",
+        "Regular cleaning",
+        "Flexible timing",
+        "Trustworthy service"
+      ],
+      "benefits": [
+        "Clean home daily",
+        "Time saving",
+        "Reliable service",
+        "Peace of mind"
+      ],
+      "process": [
+        {
+          "step": 1,
+          "title": "Consultation",
+          "description": "Understanding your cleaning requirements"
+        },
+        {
+          "step": 2,
+          "title": "Staff Selection",
+          "description": "Assigning suitable and verified maid"
+        },
+        {
+          "step": 3,
+          "title": "Service Start",
+          "description": "Beginning regular daily service"
+        },
+        {
+          "step": 4,
+          "title": "Monitoring",
+          "description": "Regular quality checks and feedback"
+        }
+      ],
+      "provider": {
+        "name": "Trusted Home Services",
+        "rating": 4.6,
+        "experience": "7+ years",
+        "services": 156,
+        "location": "Chandigarh",
+        "verified": true
+      },
+      "reviews": [
+        {
+          "id": 1,
+          "user": "Priya Mehta",
+          "rating": 5,
+          "comment": "Excellent service! Very reliable and trustworthy.",
+          "date": "2025-09-09"
+        }
+      ],
+      "faqs": [
+        {
+          "question": "Are the maids verified?", 
+          "answer": "Yes, all our domestic help staff are background verified and trained."
+        }
+      ]
+    }
+  ],
+  "testimonials": [
+    {
+      "id": 1,
+      "name": "Mr. Rohit",
+      "location": "Kangra",
+      "service": "Home Cleaning",
+      "rating": 5,
+      "comment": "I booked a home cleaning service through RapsApp, and I couldn't be happier with the results! The team was professional, thorough, and left my home sparkling clean. I highly recommend their services!",
+      "image": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=60&h=60&fit=crop&crop=face"
+    },
+    {
+      "id": 2,
+      "name": "Dr. Ankush",
+      "location": "Hamirpur",
+      "service": "Beauty Services",
+      "rating": 5,
+      "comment": "I had a wonderful experience with the beauty services from RapsApp. The beautician was punctual, professional, and did an amazing job. I felt pampered and beautiful, all from the comfort of my home!",
+      "image": "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=60&h=60&fit=crop&crop=face"
+    },
+    {
+      "id": 3,
+      "name": "Mrs. Neha Sharma",
+      "location": "Sundernagar",
+      "service": "Electrical Work",
+      "rating": 5,
+      "comment": "Excellent service from start to finish! The electrician from RapsApp was efficient, courteous, and fixed our electrical issues in no time. Highly recommended for any electrical work!",
+      "image": "https://images.unsplash.com/photo-1494790108755-2616b612b786?w=60&h=60&fit=crop&crop=face"
+    }
+  ],
+  "stats": [
+    {
+      "number": "10,000+",
+      "label": "Happy Customers"
+    },
+    {
+      "number": "500+",
+      "label": "Service Providers"
+    },
+    {
+      "number": "50+",
+      "label": "Services Available"
+    },
+    {
+      "number": "4.8",
+      "label": "Average Rating"
+    }
+  ]
+}
