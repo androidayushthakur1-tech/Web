@@ -1,0 +1,127 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null && 
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isValidUser(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function isValidUserData() {
+      let requiredFields = ['email', 'fullName', 'createdAt', 'updatedAt'];
+      let data = request.resource.data;
+      return data.keys().hasAll(requiredFields) &&
+        data.email is string &&
+        data.fullName is string &&
+        data.createdAt is string &&
+        data.updatedAt is string &&
+        (!data.keys().hasAny(['role']) || isAdmin()) &&
+        (!data.phoneNumber || data.phoneNumber is string) &&
+        (!data.profileImageUrl || data.profileImageUrl is string) &&
+        (!data.addresses || data.addresses is list);
+    }
+
+    match /users/{userId} {
+      allow read: if isValidUser(userId) || isAdmin();
+      allow create: if isValidUser(userId) && isValidUserData();
+      allow update: if isValidUser(userId) && isValidUserData() &&
+    }
+    
+    match /bookings/{bookingId} {
+      function isValidBooking() {
+        let required = ['userId', 'serviceId', 'status', 'bookingDate', 'createdAt', 'updatedAt'];
+        let data = request.resource.data;
+        return data.keys().hasAll(required) &&
+          data.userId == request.auth.uid &&
+          data.serviceId is string &&
+          data.status in ['pending', 'confirmed', 'completed', 'cancelled'] &&
+          data.bookingDate is timestamp &&
+          data.createdAt is string &&
+          data.updatedAt is string;
+      }
+
+      allow read: if request.auth != null && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.providerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if request.auth != null && isValidBooking();
+      allow update: if request.auth != null && (
+        (resource.data.userId == request.auth.uid && 
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+        (resource.data.providerId == request.auth.uid && 
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+        isAdmin()
+      );
+    }
+    
+    match /services/{serviceId} {
+      function isValidService() {
+        let required = ['name', 'description', 'price', 'category', 'createdAt', 'updatedAt'];
+        let data = request.resource.data;
+        return data.keys().hasAll(required) &&
+          data.name is string &&
+          data.description is string &&
+          data.price is number &&
+          data.price > 0 &&
+          data.category is string &&
+          data.createdAt is string &&
+          data.updatedAt is string;
+      }
+
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidService();
+      allow delete: if isAdmin();
+    }
+    
+    match /reviews/{reviewId} {
+      function isValidReview() {
+        let required = ['userId', 'serviceId', 'rating', 'comment', 'createdAt'];
+        let data = request.resource.data;
+        return data.keys().hasAll(required) &&
+          data.userId == request.auth.uid &&
+          data.serviceId is string &&
+          data.rating is number &&
+          data.rating >= 1 &&
+          data.rating <= 5 &&
+          data.comment is string &&
+          data.createdAt is string;
+      }
+
+      allow read: if true;
+      allow create: if request.auth != null && isValidReview();
+      allow update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+    }
+    
+    match /providers/{providerId} {
+      function isValidProvider() {
+        let required = ['name', 'services', 'rating', 'totalReviews', 'createdAt', 'updatedAt'];
+        let data = request.resource.data;
+        return data.keys().hasAll(required) &&
+          data.name is string &&
+          data.services is list &&
+          data.rating is number &&
+          data.rating >= 0 &&
+          data.rating <= 5 &&
+          data.totalReviews is number &&
+          data.totalReviews >= 0 &&
+          data.createdAt is string &&
+          data.updatedAt is string;
+      }
+
+      allow read: if true;
+      allow create: if request.auth != null && 
+        (request.auth.uid == providerId || isAdmin()) && 
+        isValidProvider();
+      allow update: if request.auth != null && 
+        (request.auth.uid == providerId || isAdmin()) && 
+        isValidProvider();
+    );
+      allow delete: if isAdmin();
+    }
+  }
+}

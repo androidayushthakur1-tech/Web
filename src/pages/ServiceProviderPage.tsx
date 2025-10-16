@@ -25,7 +25,7 @@ export default function ServiceProviderPage() {
     rating: 4.9,
     reviewCount: 247,
     experience: "5 years",
-    location: "Chandigarh, Punjab",
+    location: "Bilaspur, Himachal Pradesh",
     phone: "+91 98765 43210",
     email: "sarah@rapsapp.in",
     avatar: "/api/placeholder/120/120",

@@ -33,7 +33,7 @@ export default function Testimonials() {
     {
       id: 4,
       name: "Rajesh Kumar",
-      location: "Chandigarh",
+      location: "Bilaspur",
       service: "House Cleaning",
       rating: 5,
       comment: "Deep cleaning service was thorough and excellent. The team was punctual and did an amazing job. Very satisfied with the service.",
@@ -42,7 +42,7 @@ export default function Testimonials() {
     {
       id: 5,
       name: "Priya Singh",
-      location: "Mohali",
+      location: "Hamirpur",
       service: "Carpentry",
       rating: 5,
       comment: "Custom furniture service exceeded my expectations. The carpenter was skilled and delivered exactly what I wanted. Great quality work!",
@@ -51,7 +51,7 @@ export default function Testimonials() {
     {
       id: 6,
       name: "Amit Gupta",
-      location: "Panchkula",
+      location: "Kangra",
       service: "Painting",
       rating: 5,
       comment: "Wall painting service was fantastic! The painter was professional, neat, and the finish quality is excellent. Highly recommended service.",

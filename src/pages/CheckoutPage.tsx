@@ -1,267 +1,886 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CreditCard, Clock, Shield, CheckCircle } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { CreditCard, Clock, Shield, CheckCircle, Save, Smartphone } from 'lucide-react';
+import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 
-export default function CheckoutPage() {
-  const [step, setStep] = useState(1);
-  const [orderPlaced, setOrderPlaced] = useState(false);
+// Firebase/Auth
+import { db } from '../firebase/config';
+import { useAuth } from '../contexts/AuthContext';
+
+// Cart
+import { useCart } from '../contexts/CartContext';
+import type { CartItem } from '../contexts/CartContext';
+
+// Components
+import { OrderConfirmation } from '../components/OrderConfirmation';
+
+// Email Service
+import { sendOrderEmails } from '../utils/emailService';
+
+// PhonePe Payment Service
+import PhonePeService from '../utils/phonepeService';
+
+// Basic types
+type PaymentMethod = 'card' | 'upi' | 'cod' | 'phonepe';
+type Step = 1 | 2 | 3;
+
+// Base user information
+interface UserDetails {
+  fullName: string;
+  phone: string;
+  email: string;
+  houseNumber: string;
+  landmark: string;
+  streetAddress: string;
+  city: string;
+  state: string;
+  country: string;
+  pincode: string;
+  address: string;
+  // Optional saved payment info
+  cardNumber?: string;
+  cardExpiry?: string;
+  cardholderName?: string;
+}
+
+// Complete form data for checkout
+export interface FormData {
+  // User Details
+  fullName: string;
+  phone: string;
+  email: string;
+  houseNumber: string;
+  landmark: string;
+  streetAddress: string;
+  city: string;
+  state: string;
+  country: string;
+  pincode: string;
+  address: string;
   
-  const [formData, setFormData] = useState({
-    // Address Information
+  // Payment Details
+  paymentMethod: PaymentMethod;
+  cardNumber: string;
+  cardExpiry: string;
+  cardholderName: string;
+  expiryDate: string;
+  cvv: string;
+  
+  // Scheduling Details
+  preferredDate: string;
+  preferredTime: string;
+}
+
+// Additional service add-on
+interface AddOn {
+  id: string;
+  name: string;
+  price: number;
+  duration?: string;
+}
+
+// Order data structure
+interface OrderData {
+  userId: string;
+  items: CartItem[];
+  address: Omit<UserDetails, 'preferredDate' | 'preferredTime'>;
+  scheduling: {
+    date: string;
+    time: string;
+  };
+  payment: {
+    method: PaymentMethod;
+    status: 'pending' | 'completed';
+    subtotal: number;
+    tax: number;
+    total: number;
+  };
+  status: 'pending';
+  createdAt: string;
+}
+
+// Scheduling data type
+interface SchedulingFields {
+  preferredDate: string;
+  preferredTime: string;
+}
+
+// Toast notification component
+const Toast = ({ message, type, onClose }: { message: string; type: 'success' | 'error'; onClose: () => void }) => {
+  useEffect(() => {
+    const timer = setTimeout(onClose, 3000);
+    return () => clearTimeout(timer);
+  }, [onClose]);
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -50 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -50 }}
+      className={`fixed top-4 right-4 p-4 rounded-lg shadow-lg ${
+        type === 'success' ? 'bg-green-500' : 'bg-red-500'
+      } text-white z-50`}
+    >
+      {message}
+    </motion.div>
+  );
+};
+
+// Loading Spinner Component
+const LoadingSpinner = () => (
+  <div className="flex justify-center items-center h-64">
+    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-gray-900"></div>
+  </div>
+);
+
+// Helper functions
+const calculateTotals = (cartItems: CartItem[]) => {
+  const subtotal = cartItems.reduce((sum: number, item: CartItem) => {
+    // Calculate base price
+    let itemTotal = item.price * item.quantity;
+    
+    // Add addon prices if any
+    if (item.addons && item.addons.length > 0) {
+      const addonTotal = item.addons.reduce((addonSum: number, addon: AddOn) => addonSum + addon.price, 0);
+      itemTotal += addonTotal * item.quantity;
+    }
+    
+    return sum + itemTotal;
+  }, 0);
+  
+  const tax = Math.round(subtotal * 0.18);
+  const total = subtotal + tax;
+  return { subtotal, tax, total };
+};
+
+// Main component
+function CheckoutPage() {
+  // Hooks
+  const auth = useAuth();
+  const cart = useCart();
+  const navigate = useNavigate();
+
+  // State declarations
+  const [step, setStep] = useState<Step>(1);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [orderPlaced, setOrderPlaced] = useState(false);
+  const [showToast, setShowToast] = useState(false);
+  const [toastMessage, setToastMessage] = useState('');
+  const [toastType, setToastType] = useState<'success' | 'error'>('success');
+  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  
+  // Form data state
+  const [formData, setFormData] = useState<FormData>({
     fullName: '',
     phone: '',
     email: '',
-    address: '',
-    city: 'Chandigarh',
+    houseNumber: '',
+    landmark: '',
+    streetAddress: '',
+    city: '',
+    state: '',
+    country: 'India',
     pincode: '',
-    
-    // Scheduling
-    preferredDate: '',
-    preferredTime: '',
-    
-    // Payment
+    address: '',
     paymentMethod: 'card',
     cardNumber: '',
+    cardExpiry: '',
+    cardholderName: '',
     expiryDate: '',
     cvv: '',
-    cardholderName: ''
+    preferredDate: '',
+    preferredTime: '',
   });
 
-  const orderItems = [
-    { id: 1, name: 'Deep House Cleaning', provider: 'CleanPro Services', price: 2500, quantity: 1 },
-    { id: 2, name: 'Plumbing Repair', provider: 'FixIt Plumbers', price: 800, quantity: 2 }
-  ];
+  // Calculate order totals
+  const { subtotal, tax, total } = calculateTotals(cart.cartItems);
 
-  const subtotal = orderItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-  const tax = subtotal * 0.18;
-  const total = subtotal + tax;
+  // Fetch user details from Firestore on component mount
+  useEffect(() => {
+    const fetchUserDetails = async () => {
+      // Wait for auth to finish loading
+      if (auth.loading) {
+        return;
+      }
 
+      // Redirect to login if not authenticated
+      if (!auth.user) {
+        navigate('/login');
+        return;
+      }
+
+      try {
+        setIsLoading(true);
+        const userDocRef = doc(db, 'users', auth.user.uid);
+        const userDoc = await getDoc(userDocRef);
+
+        if (userDoc.exists()) {
+          const userData = userDoc.data();
+          console.log('Fetched user data from Firestore:', userData);
+          
+          // Find default address from addresses array
+          let defaultAddress = null;
+          if (userData.addresses && userData.addresses.length > 0) {
+            // Try to find address marked as default
+            defaultAddress = userData.addresses.find((addr: any) => addr.isDefault) 
+              || userData.addresses.find((addr: any) => addr.id === userData.defaultAddressId)
+              || userData.addresses[0]; // Fallback to first address
+            console.log('Default address found:', defaultAddress);
+          }
+          
+          setFormData(prev => ({
+            ...prev,
+            fullName: defaultAddress?.fullName || userData.fullName || userData.displayName || '',
+            phone: defaultAddress?.phone || userData.phoneNumber || userData.phone || '',
+            email: userData.email || auth.user?.email || '',
+            houseNumber: defaultAddress?.houseNumber || userData.houseNumber || '',
+            landmark: defaultAddress?.landmark || userData.landmark || '',
+            streetAddress: defaultAddress?.streetAddress || userData.streetAddress || '',
+            city: defaultAddress?.city || userData.city || '',
+            state: defaultAddress?.state || userData.state || 'Himachal Pradesh',
+            country: defaultAddress?.country || userData.country || 'India',
+            pincode: defaultAddress?.pincode || userData.pincode || '',
+            address: defaultAddress?.address || userData.address || '',
+          }));
+        } else {
+          console.log('User document does not exist in Firestore');
+        }
+      } catch (error) {
+        console.error('Error fetching user details:', error);
+        showToastMessage('Failed to load user details', 'error');
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchUserDetails();
+  }, [auth.user, auth.loading, navigate]);
+
+  // Populate date and time from cart items
+  useEffect(() => {
+    console.log('Cart items in checkout:', cart.cartItems);
+    
+    if (cart.cartItems && cart.cartItems.length > 0) {
+      // Get date and time from the first cart item
+      const firstItem = cart.cartItems[0];
+      console.log('First cart item:', firstItem);
+      console.log('Cart item date:', firstItem.date);
+      console.log('Cart item time:', firstItem.time);
+      
+      // Use exact time from cart (no conversion needed)
+      setFormData(prev => {
+        const newData = {
+          ...prev,
+          preferredDate: firstItem.date || '',
+          preferredTime: firstItem.time || '',
+        };
+        console.log('Updated form data with:', { preferredDate: newData.preferredDate, preferredTime: newData.preferredTime });
+        return newData;
+      });
+    }
+  }, [cart.cartItems]);
+
+  // Show toast message helper
+  const showToastMessage = (message: string, type: 'success' | 'error') => {
+    setToastMessage(message);
+    setToastType(type);
+    setShowToast(true);
+  };
+
+  // Handle input changes
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    setFormData(prev => ({
-      ...prev,
-      [e.target.name]: e.target.value
-    }));
+    const { name, value } = e.target;
+    setFormData(prev => ({ ...prev, [name]: value }));
+    // Clear validation error for this field
+    if (validationErrors[name]) {
+      setValidationErrors(prev => {
+        const newErrors = { ...prev };
+        delete newErrors[name];
+        return newErrors;
+      });
+    }
   };
 
-  const handlePlaceOrder = () => {
-    setOrderPlaced(true);
+  // Validate step 1 (Address Details)
+  const validateStep1 = (): boolean => {
+    const errors: Record<string, string> = {};
+    
+    if (!formData.fullName.trim()) errors.fullName = 'Full name is required';
+    if (!formData.phone.trim()) errors.phone = 'Phone number is required';
+    if (!formData.email.trim()) errors.email = 'Email is required';
+    if (!formData.houseNumber.trim()) errors.houseNumber = 'House number is required';
+    if (!formData.streetAddress.trim()) errors.streetAddress = 'Street address is required';
+    if (!formData.city.trim()) errors.city = 'City is required';
+    if (!formData.state.trim()) errors.state = 'State is required';
+    if (!formData.pincode.trim()) errors.pincode = 'Pincode is required';
+
+    setValidationErrors(errors);
+    return Object.keys(errors).length === 0;
   };
 
+  // Validate step 2 (Date & Time)
+  const validateStep2 = (): boolean => {
+    const errors: Record<string, string> = {};
+    
+    if (!formData.preferredDate) errors.preferredDate = 'Preferred date is required';
+    if (!formData.preferredTime) errors.preferredTime = 'Preferred time is required';
+
+    setValidationErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  // Validate step 3 (Payment)
+  const validateStep3 = (): boolean => {
+    const errors: Record<string, string> = {};
+    
+    // Card payment requires card details
+    if (formData.paymentMethod === 'card') {
+      if (!formData.cardNumber.trim()) errors.cardNumber = 'Card number is required';
+      if (!formData.cardholderName.trim()) errors.cardholderName = 'Cardholder name is required';
+      if (!formData.expiryDate.trim()) errors.expiryDate = 'Expiry date is required';
+      if (!formData.cvv.trim()) errors.cvv = 'CVV is required';
+    }
+    
+    // PhonePe, UPI, and COD don't require additional validation
+
+    setValidationErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  // Handle next step
+  const handleNextStep = async () => {
+    let isValid = false;
+
+    if (step === 1) {
+      isValid = validateStep1();
+    } else if (step === 2) {
+      isValid = validateStep2();
+    }
+
+    if (isValid) {
+      if (step < 3) {
+        setStep((prev) => (prev + 1) as Step);
+      }
+    } else {
+      showToastMessage('Please fill in all required fields', 'error');
+    }
+  };
+
+  // Handle previous step
+  const handlePrevStep = () => {
+    if (step > 1) {
+      setStep((prev) => (prev - 1) as Step);
+    }
+  };
+
+  // Handle PhonePe payment
+  const handlePhonePePayment = async () => {
+    if (!auth.user) return;
+
+    try {
+      setIsProcessingPayment(true);
+      showToastMessage('Initiating PhonePe payment...', 'success');
+
+      // Initiate PhonePe payment
+      const paymentResponse = await PhonePeService.initiatePayment({
+        orderId: `${auth.user.uid}_${Date.now()}`,
+        amount: total,
+        customerName: formData.fullName,
+        customerEmail: formData.email,
+        customerPhone: formData.phone,
+      });
+
+      if (paymentResponse.success) {
+        const redirectUrl = PhonePeService.getRedirectUrl(paymentResponse);
+        
+        if (redirectUrl) {
+          // Save order data to localStorage before redirect
+          const orderData = {
+            userId: auth.user.uid,
+            items: cart.cartItems,
+            address: {
+              fullName: formData.fullName,
+              phone: formData.phone,
+              email: formData.email,
+              houseNumber: formData.houseNumber || '',
+              landmark: formData.landmark || '',
+              streetAddress: formData.streetAddress || '',
+              city: formData.city || '',
+              state: formData.state || '',
+              country: formData.country || 'India',
+              pincode: formData.pincode || '',
+              address: formData.address || '',
+            },
+            scheduling: {
+              date: formData.preferredDate,
+              time: formData.preferredTime,
+            },
+            payment: {
+              method: 'phonepe',
+              status: 'pending',
+              subtotal,
+              tax,
+              total,
+            },
+            status: 'pending',
+            createdAt: new Date().toISOString(),
+          };
+          
+          localStorage.setItem('pendingOrderData', JSON.stringify(orderData));
+          
+          // Redirect to PhonePe payment page
+          window.location.href = redirectUrl;
+        } else {
+          throw new Error('Payment redirect URL not available');
+        }
+      } else {
+        throw new Error(paymentResponse.message || 'Payment initiation failed');
+      }
+    } catch (error: any) {
+      console.error('PhonePe Payment Error:', error);
+      showToastMessage(error.message || 'Failed to initiate payment', 'error');
+    } finally {
+      setIsProcessingPayment(false);
+    }
+  };
+
+  // Handle order placement
+  const handlePlaceOrder = async () => {
+    if (!validateStep3()) {
+      showToastMessage('Please fill in all payment details', 'error');
+      return;
+    }
+
+    if (!auth.user) {
+      showToastMessage('Please login to place order', 'error');
+      navigate('/login');
+      return;
+    }
+
+    // If PhonePe payment, initiate payment first
+    if (formData.paymentMethod === 'phonepe') {
+      await handlePhonePePayment();
+      return;
+    }
+
+    // For other payment methods, continue with regular order placement
+    try {
+      setIsSaving(true);
+
+      // Log form data for debugging
+      console.log('Form Data:', formData);
+      console.log('Cart Items:', cart.cartItems);
+      console.log('User:', auth.user);
+
+      // Validate required fields
+      if (!formData.fullName || !formData.phone || !formData.email) {
+        showToastMessage('Missing required user information', 'error');
+        return;
+      }
+
+      if (!formData.preferredDate || !formData.preferredTime) {
+        showToastMessage('Missing date or time information', 'error');
+        return;
+      }
+
+      if (cart.cartItems.length === 0) {
+        showToastMessage('Cart is empty', 'error');
+        return;
+      }
+
+      // Create order data
+      const orderData: OrderData = {
+        userId: auth.user.uid,
+        items: cart.cartItems,
+        address: {
+          fullName: formData.fullName,
+          phone: formData.phone,
+          email: formData.email,
+          houseNumber: formData.houseNumber || '',
+          landmark: formData.landmark || '',
+          streetAddress: formData.streetAddress || '',
+          city: formData.city || '',
+          state: formData.state || '',
+          country: formData.country || 'India',
+          pincode: formData.pincode || '',
+          address: formData.address || '',
+        },
+        scheduling: {
+          date: formData.preferredDate,
+          time: formData.preferredTime,
+        },
+        payment: {
+          method: formData.paymentMethod,
+          status: 'pending',
+          subtotal,
+          tax,
+          total,
+        },
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+      };
+
+      // Log order data before saving
+      console.log('Order Data to be saved:', JSON.stringify(orderData, null, 2));
+
+      // Check database connection
+      if (!db) {
+        throw new Error('Database connection not initialized');
+      }
+
+      // Save order to Firestore
+      console.log('Saving order to Firestore...');
+      const orderId = `${auth.user.uid}_${Date.now()}`;
+      console.log('Order ID:', orderId);
+      const orderRef = doc(db, 'orders', orderId);
+      
+      await setDoc(orderRef, orderData);
+      console.log('Order saved successfully with ID:', orderId);
+
+      // Update user profile with basic info only (use setDoc with merge to avoid errors)
+      console.log('Updating user profile...');
+      const userRef = doc(db, 'users', auth.user.uid);
+      await setDoc(userRef, {
+        fullName: formData.fullName,
+        phoneNumber: formData.phone,
+        email: formData.email,
+        updatedAt: new Date().toISOString(),
+      }, { merge: true });
+      console.log('User profile updated successfully');
+
+      // Send order confirmation emails
+      console.log('Sending order confirmation emails...');
+      try {
+        await sendOrderEmails({
+          orderId,
+          customerName: formData.fullName,
+          customerEmail: formData.email,
+          customerPhone: formData.phone,
+          items: cart.cartItems,
+          address: orderData.address,
+          scheduling: orderData.scheduling,
+          payment: {
+            method: formData.paymentMethod,
+            subtotal,
+            tax,
+            total,
+          },
+        });
+        console.log('Order confirmation emails sent successfully');
+      } catch (emailError) {
+        console.error('Failed to send order emails:', emailError);
+        // Don't fail the order if email fails, just log it
+      }
+
+      // Store order data in localStorage for order confirmation page
+      localStorage.setItem('lastOrderId', orderId);
+      localStorage.setItem('lastOrderData', JSON.stringify(orderData));
+
+      // Clear cart
+      cart.clearCart();
+
+      // Show success
+      setOrderPlaced(true);
+      showToastMessage('Order placed successfully!', 'success');
+
+      // Redirect to order confirmation page
+      setTimeout(() => {
+        navigate(`/order-confirmation/${orderId}`);
+      }, 1500);
+    } catch (error: any) {
+      console.error('Error placing order:', error);
+      console.error('Error details:', {
+        message: error?.message,
+        code: error?.code,
+        stack: error?.stack
+      });
+      
+      // Show more specific error message
+      const errorMessage = error?.message || 'Failed to place order. Please try again.';
+      showToastMessage(`Order failed: ${errorMessage}`, 'error');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Show loading state
+  if (isLoading) {
+    return <LoadingSpinner />;
+  }
+
+  // Show order confirmation
   if (orderPlaced) {
     return (
-      <div className="min-h-screen bg-gray-50 py-12">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.6 }}
-            className="bg-white rounded-2xl shadow-xl p-8 text-center"
-          >
-            <CheckCircle className="h-24 w-24 text-green-500 mx-auto mb-6" />
-            <h1 className="text-4xl font-bold text-gray-900 mb-4">Order Confirmed!</h1>
-            <p className="text-xl text-gray-600 mb-6">
-              Thank you for your booking. Your order has been successfully placed.
-            </p>
-            
-            <div className="bg-gray-50 rounded-lg p-6 mb-8">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-left">
-                <div>
-                  <p className="text-sm text-gray-500">Order ID</p>
-                  <p className="font-semibold">#RAP{Date.now().toString().slice(-6)}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-500">Scheduled Date</p>
-                  <p className="font-semibold">{formData.preferredDate} at {formData.preferredTime}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-500">Total Amount</p>
-                  <p className="font-semibold">₹{total.toFixed(0)}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-500">Payment Status</p>
-                  <p className="font-semibold text-green-600">Paid</p>
-                </div>
-              </div>
-            </div>
-            
-            <div className="space-y-4">
-              <Link
-                to="/services"
-                className="bg-primary-600 text-white px-8 py-3 rounded-lg font-semibold hover:bg-primary-700 transition-colors inline-block"
-              >
-                Book More Services
-              </Link>
-              <div>
-                <Link
-                  to="/account"
-                  className="text-primary-600 hover:text-primary-700 font-medium"
-                >
-                  View Order Details
-                </Link>
-              </div>
-            </div>
-          </motion.div>
-        </div>
-      </div>
+      <OrderConfirmation
+        formData={formData}
+        cartItems={cart.cartItems}
+        calculateTotals={() => calculateTotals(cart.cartItems)}
+      />
     );
   }
 
   return (
     <div className="min-h-screen bg-gray-50 py-12">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <motion.h1
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-          className="text-4xl font-bold text-gray-900 mb-8"
-        >
-          Checkout
-        </motion.h1>
+      {showToast && (
+        <Toast
+          message={toastMessage}
+          type={toastType}
+          onClose={() => setShowToast(false)}
+        />
+      )}
 
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Progress Steps */}
         <div className="mb-8">
-          <div className="flex items-center justify-between max-w-md mx-auto">
-            {[1, 2, 3].map((stepNum) => (
-              <div key={stepNum} className="flex items-center">
+          <div className="flex items-center justify-center">
+            {[1, 2, 3].map((stepNumber) => (
+              <div key={stepNumber} className="flex items-center">
                 <div
-                  className={`w-10 h-10 rounded-full flex items-center justify-center font-semibold ${
-                    step >= stepNum
-                      ? 'bg-primary-600 text-white'
-                      : 'bg-gray-200 text-gray-600'
+                  className={`flex items-center justify-center w-10 h-10 rounded-full ${
+                    step >= stepNumber
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-gray-300 text-gray-600'
                   }`}
                 >
-                  {stepNum}
+                  {stepNumber}
                 </div>
-                {stepNum < 3 && (
+                {stepNumber < 3 && (
                   <div
-                    className={`w-16 h-1 mx-2 ${
-                      step > stepNum ? 'bg-primary-600' : 'bg-gray-200'
+                    className={`w-24 h-1 ${
+                      step > stepNumber ? 'bg-blue-600' : 'bg-gray-300'
                     }`}
                   />
                 )}
               </div>
             ))}
           </div>
-          <div className="flex justify-between max-w-md mx-auto mt-2 text-sm text-gray-600">
-            <span>Address</span>
-            <span>Schedule</span>
-            <span>Payment</span>
+          <div className="flex justify-center mt-2 space-x-20">
+            <span className="text-sm font-medium">Address</span>
+            <span className="text-sm font-medium">Date & Time</span>
+            <span className="text-sm font-medium">Payment</span>
           </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Main Form */}
+          {/* Main Form Section */}
           <div className="lg:col-span-2">
             <motion.div
-              key={step}
-              initial={{ opacity: 0, x: 20 }}
+              initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.6 }}
               className="bg-white rounded-2xl shadow-lg p-8"
             >
+              {/* Step 1: Address Details */}
               {step === 1 && (
-                <div>
-                  <h2 className="text-2xl font-bold text-gray-900 mb-6">Service Address</h2>
-                  <div className="space-y-6">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                          Full Name *
-                        </label>
-                        <input
-                          type="text"
-                          name="fullName"
-                          required
-                          value={formData.fullName}
-                          onChange={handleInputChange}
-                          className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                          placeholder="Enter your full name"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                          Phone Number *
-                        </label>
-                        <input
-                          type="tel"
-                          name="phone"
-                          required
-                          value={formData.phone}
-                          onChange={handleInputChange}
-                          className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                          placeholder="Enter your phone number"
-                        />
-                      </div>
-                    </div>
-                    
+                <div className="space-y-6">
+                  <h2 className="text-2xl font-bold text-gray-900 mb-6">
+                    Service Address
+                  </h2>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Email Address *
+                        Full Name *
+                      </label>
+                      <input
+                        type="text"
+                        name="fullName"
+                        value={formData.fullName}
+                        onChange={handleInputChange}
+                        className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 ${
+                          validationErrors.fullName ? 'border-red-500' : 'border-gray-300'
+                        }`}
+                        placeholder="Enter your full name"
+                      />
+                      {validationErrors.fullName && (
+                        <p className="text-red-500 text-sm mt-1">{validationErrors.fullName}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        Phone Number *
+                      </label>
+                      <input
+                        type="tel"
+                        name="phone"
+                        value={formData.phone}
+                        onChange={handleInputChange}
+                        className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 ${
+                          validationErrors.phone ? 'border-red-500' : 'border-gray-300'
+                        }`}
+                        placeholder="Enter your phone number"
+                      />
+                      {validationErrors.phone && (
+                        <p className="text-red-500 text-sm mt-1">{validationErrors.phone}</p>
+                      )}
+                    </div>
+
+                    <div className="md:col-span-2">
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        Email *
                       </label>
                       <input
                         type="email"
                         name="email"
-                        required
                         value={formData.email}
                         onChange={handleInputChange}
-                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                        className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 ${
+                          validationErrors.email ? 'border-red-500' : 'border-gray-300'
+                        }`}
                         placeholder="Enter your email"
                       />
+                      {validationErrors.email && (
+                        <p className="text-red-500 text-sm mt-1">{validationErrors.email}</p>
+                      )}
                     </div>
-                    
+
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Complete Address *
+                        House/Flat Number *
                       </label>
                       <input
                         type="text"
-                        name="address"
-                        required
-                        value={formData.address}
+                        name="houseNumber"
+                        value={formData.houseNumber}
                         onChange={handleInputChange}
-                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                        placeholder="House/Flat No, Street, Locality"
+                        className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 ${
+                          validationErrors.houseNumber ? 'border-red-500' : 'border-gray-300'
+                        }`}
+                        placeholder="House/Flat No."
+                      />
+                      {validationErrors.houseNumber && (
+                        <p className="text-red-500 text-sm mt-1">{validationErrors.houseNumber}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        Landmark *
+                      </label>
+                      <input
+                        type="text"
+                        name="landmark"
+                        value={formData.landmark}
+                        onChange={handleInputChange}
+                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                        placeholder="Nearby landmark"
                       />
                     </div>
-                    
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                          City *
-                        </label>
-                        <input
-                          type="text"
-                          name="city"
-                          required
-                          value={formData.city}
-                          onChange={handleInputChange}
-                          className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                          Pincode *
-                        </label>
-                        <input
-                          type="text"
-                          name="pincode"
-                          required
-                          value={formData.pincode}
-                          onChange={handleInputChange}
-                          className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                          placeholder="160001"
-                        />
-                      </div>
+
+                    <div className="md:col-span-2">
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        Street Address *
+                      </label>
+                      <input
+                        type="text"
+                        name="streetAddress"
+                        value={formData.streetAddress}
+                        onChange={handleInputChange}
+                        className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 ${
+                          validationErrors.streetAddress ? 'border-red-500' : 'border-gray-300'
+                        }`}
+                        placeholder="Street address"
+                      />
+                      {validationErrors.streetAddress && (
+                        <p className="text-red-500 text-sm mt-1">{validationErrors.streetAddress}</p>
+                      )}
                     </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        City *
+                      </label>
+                      <input
+                        type="text"
+                        name="city"
+                        value={formData.city}
+                        onChange={handleInputChange}
+                        className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 ${
+                          validationErrors.city ? 'border-red-500' : 'border-gray-300'
+                        }`}
+                        placeholder="City"
+                      />
+                      {validationErrors.city && (
+                        <p className="text-red-500 text-sm mt-1">{validationErrors.city}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        State 
+                      </label>
+                      <input
+                        type="text"
+                        name="state"
+                        value={formData.state}
+                        onChange={handleInputChange}
+                        className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 ${
+                          validationErrors.state ? 'border-red-500' : 'border-gray-300'
+                        }`}
+                        placeholder="State"
+                      />
+                      {validationErrors.state && (
+                        <p className="text-red-500 text-sm mt-1">{validationErrors.state}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        Pincode *
+                      </label>
+                      <input
+                        type="text"
+                        name="pincode"
+                        value={formData.pincode}
+                        onChange={handleInputChange}
+                        className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 ${
+                          validationErrors.pincode ? 'border-red-500' : 'border-gray-300'
+                        }`}
+                        placeholder="Pincode"
+                      />
+                      {validationErrors.pincode && (
+                        <p className="text-red-500 text-sm mt-1">{validationErrors.pincode}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        Country
+                      </label>
+                      <input
+                        type="text"
+                        name="country"
+                        value={formData.country}
+                        onChange={handleInputChange}
+                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                        placeholder="Country"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end mt-6">
+                    <button
+                      onClick={handleNextStep}
+                      className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                    >
+                      Continue
+                    </button>
                   </div>
                 </div>
               )}
 
+              {/* Step 2: Date & Time Selection */}
               {step === 2 && (
-                <div>
-                  <h2 className="text-2xl font-bold text-gray-900 mb-6">Schedule Service</h2>
-                  <div className="space-y-6">
+                <div className="space-y-6">
+                  <h2 className="text-2xl font-bold text-gray-900 mb-6">
+                    Confirm Date & Time
+                  </h2>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-2">
                         Preferred Date *
@@ -269,206 +888,192 @@ export default function CheckoutPage() {
                       <input
                         type="date"
                         name="preferredDate"
-                        required
                         value={formData.preferredDate}
                         onChange={handleInputChange}
                         min={new Date().toISOString().split('T')[0]}
-                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                        className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 ${
+                          validationErrors.preferredDate ? 'border-red-500' : 'border-gray-300'
+                        }`}
                       />
+                      {validationErrors.preferredDate && (
+                        <p className="text-red-500 text-sm mt-1">{validationErrors.preferredDate}</p>
+                      )}
                     </div>
-                    
+
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-2">
                         Preferred Time *
                       </label>
                       <select
                         name="preferredTime"
-                        required
                         value={formData.preferredTime}
                         onChange={handleInputChange}
-                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                        className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none appearance-none bg-white cursor-pointer ${
+                          validationErrors.preferredTime ? 'border-red-500' : 'border-gray-300'
+                        }`}
+                        style={{
+                          backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%236B7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3E%3C/svg%3E")`,
+                          backgroundPosition: 'right 0.5rem center',
+                          backgroundRepeat: 'no-repeat',
+                          backgroundSize: '1.5em 1.5em',
+                          paddingRight: '2.5rem'
+                        }}
                       >
-                        <option value="">Select time slot</option>
-                        <option value="9:00 AM - 11:00 AM">9:00 AM - 11:00 AM</option>
-                        <option value="11:00 AM - 1:00 PM">11:00 AM - 1:00 PM</option>
-                        <option value="2:00 PM - 4:00 PM">2:00 PM - 4:00 PM</option>
-                        <option value="4:00 PM - 6:00 PM">4:00 PM - 6:00 PM</option>
-                        <option value="6:00 PM - 8:00 PM">6:00 PM - 8:00 PM</option>
+                        <option value="">Choose a time</option>
+                        <option value="09:00">9:00 AM</option>
+                        <option value="10:00">10:00 AM</option>
+                        <option value="11:00">11:00 AM</option>
+                        <option value="14:00">2:00 PM</option>
+                        <option value="15:00">3:00 PM</option>
+                        <option value="16:00">4:00 PM</option>
                       </select>
+                      {validationErrors.preferredTime && (
+                        <p className="text-red-500 text-sm mt-1">{validationErrors.preferredTime}</p>
+                      )}
                     </div>
-                    
-                    <div className="bg-blue-50 p-4 rounded-lg">
-                      <div className="flex items-start space-x-3">
-                        <Clock className="h-5 w-5 text-blue-600 mt-0.5" />
-                        <div>
-                          <p className="font-medium text-blue-900">Service Duration</p>
-                          <p className="text-blue-700 text-sm">
-                            Your selected services will take approximately 4-6 hours to complete.
-                            Our professional will arrive at your preferred time.
-                          </p>
-                        </div>
+                  </div>
+
+                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mt-4">
+                    <div className="flex items-start">
+                      <Clock className="w-5 h-5 text-blue-600 mt-0.5 mr-3" />
+                      <div>
+                        <p className="text-sm font-medium text-blue-900">
+                          Service Scheduling Information
+                        </p>
+                        <p className="text-sm text-blue-700 mt-1">
+                          Our professionals will arrive within your selected time slot. We'll send you a confirmation with the exact arrival time.
+                        </p>
                       </div>
                     </div>
+                  </div>
+
+                  <div className="flex justify-between mt-6">
+                    <button
+                      onClick={handlePrevStep}
+                      className="px-6 py-3 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                    >
+                      Back
+                    </button>
+                    <button
+                      onClick={handleNextStep}
+                      className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                    >
+                      Continue to Payment
+                    </button>
                   </div>
                 </div>
               )}
 
+              {/* Step 3: Payment */}
               {step === 3 && (
-                <div>
-                  <h2 className="text-2xl font-bold text-gray-900 mb-6">Payment Information</h2>
-                  <div className="space-y-6">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-4">
-                        Payment Method
-                      </label>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div
-                          className={`p-4 border-2 rounded-lg cursor-pointer transition-colors ${
-                            formData.paymentMethod === 'card'
-                              ? 'border-primary-600 bg-primary-50'
-                              : 'border-gray-200'
-                          }`}
-                          onClick={() => setFormData(prev => ({ ...prev, paymentMethod: 'card' }))}
-                        >
-                          <CreditCard className="h-6 w-6 mb-2" />
-                          <p className="font-medium">Credit/Debit Card</p>
-                        </div>
-                        <div
-                          className={`p-4 border-2 rounded-lg cursor-pointer transition-colors ${
-                            formData.paymentMethod === 'upi'
-                              ? 'border-primary-600 bg-primary-50'
-                              : 'border-gray-200'
-                          }`}
-                          onClick={() => setFormData(prev => ({ ...prev, paymentMethod: 'upi' }))}
-                        >
-                          <div className="w-6 h-6 bg-orange-500 rounded mb-2"></div>
-                          <p className="font-medium">UPI Payment</p>
-                        </div>
-                        <div
-                          className={`p-4 border-2 rounded-lg cursor-pointer transition-colors ${
-                            formData.paymentMethod === 'cod'
-                              ? 'border-primary-600 bg-primary-50'
-                              : 'border-gray-200'
-                          }`}
-                          onClick={() => setFormData(prev => ({ ...prev, paymentMethod: 'cod' }))}
-                        >
-                          <div className="w-6 h-6 bg-green-500 rounded mb-2"></div>
-                          <p className="font-medium">Cash on Delivery</p>
-                        </div>
-                      </div>
-                    </div>
+                <div className="space-y-6">
+                  <h2 className="text-2xl font-bold text-gray-900 mb-6">
+                    Payment Details
+                  </h2>
 
-                    {formData.paymentMethod === 'card' && (
-                      <div className="space-y-4">
+                  <div className="space-y-4">
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Payment Method
+                    </label>
+                    <div className="grid grid-cols-2 gap-4">
+                      <button
+                        type="button"
+                        onClick={() => setFormData(prev => ({ ...prev, paymentMethod: 'phonepe' }))}
+                        className={`p-4 border-2 rounded-lg flex flex-col items-center justify-center ${
+                          formData.paymentMethod === 'phonepe'
+                            ? 'border-purple-600 bg-purple-50'
+                            : 'border-gray-300 hover:border-purple-300'
+                        }`}
+                      >
+                        <Smartphone className="w-6 h-6 mb-2 text-purple-600" />
+                        <span className="font-semibold text-sm">PhonePe</span>
+                        <span className="text-xs text-gray-500 mt-1">Recommended</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFormData(prev => ({ ...prev, paymentMethod: 'cod' }))}
+                        className={`p-4 border-2 rounded-lg flex flex-col items-center justify-center ${
+                          formData.paymentMethod === 'cod'
+                            ? 'border-green-600 bg-green-50'
+                            : 'border-gray-300 hover:border-green-300'
+                        }`}
+                      >
+                        <CheckCircle className="w-6 h-6 mb-2" />
+                        <span className="font-semibold text-sm">Cash</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {formData.paymentMethod === 'phonepe' && (
+                    <div className="bg-purple-50 border border-purple-200 rounded-lg p-4 mt-4">
+                      <div className="flex items-start">
+                        <Smartphone className="w-5 h-5 text-purple-600 mt-0.5 mr-3" />
                         <div>
-                          <label className="block text-sm font-medium text-gray-700 mb-2">
-                            Cardholder Name *
-                          </label>
-                          <input
-                            type="text"
-                            name="cardholderName"
-                            required
-                            value={formData.cardholderName}
-                            onChange={handleInputChange}
-                            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                            placeholder="Enter cardholder name"
-                          />
-                        </div>
-                        
-                        <div>
-                          <label className="block text-sm font-medium text-gray-700 mb-2">
-                            Card Number *
-                          </label>
-                          <input
-                            type="text"
-                            name="cardNumber"
-                            required
-                            value={formData.cardNumber}
-                            onChange={handleInputChange}
-                            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                            placeholder="1234 5678 9012 3456"
-                          />
-                        </div>
-                        
-                        <div className="grid grid-cols-2 gap-4">
-                          <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                              Expiry Date *
-                            </label>
-                            <input
-                              type="text"
-                              name="expiryDate"
-                              required
-                              value={formData.expiryDate}
-                              onChange={handleInputChange}
-                              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                              placeholder="MM/YY"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                              CVV *
-                            </label>
-                            <input
-                              type="text"
-                              name="cvv"
-                              required
-                              value={formData.cvv}
-                              onChange={handleInputChange}
-                              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                              placeholder="123"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                    
-                    <div className="bg-green-50 p-4 rounded-lg">
-                      <div className="flex items-start space-x-3">
-                        <Shield className="h-5 w-5 text-green-600 mt-0.5" />
-                        <div>
-                          <p className="font-medium text-green-900">Secure Payment</p>
-                          <p className="text-green-700 text-sm">
-                            Your payment information is encrypted and secure. We never store your card details.
+                          <p className="text-sm font-medium text-purple-900">PhonePe Payment Gateway</p>
+                          <p className="text-sm text-purple-800 mt-1">
+                            You will be redirected to PhonePe to complete the payment securely. Pay using UPI, Cards, Wallets, or Net Banking.
                           </p>
+                          <div className="flex items-center mt-2 text-xs text-purple-700">
+                            <Shield className="w-4 h-4 mr-1" />
+                            <span>100% Secure & Encrypted Payment</span>
+                          </div>
                         </div>
                       </div>
                     </div>
+                  )}
+
+                  {formData.paymentMethod === 'cod' && (
+                    <div className="bg-green-50 border border-green-200 rounded-lg p-4 mt-4">
+                      <p className="text-sm text-green-900">
+                        Pay with cash when our professional arrives for the service.
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="flex justify-between mt-6">
+                    <button
+                      onClick={handlePrevStep}
+                      className="px-6 py-3 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                    >
+                      Back
+                    </button>
+                    <button
+                      onClick={handlePlaceOrder}
+                      disabled={isSaving || isProcessingPayment}
+                      className={`px-6 py-3 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center ${
+                        formData.paymentMethod === 'phonepe' 
+                          ? 'bg-purple-600 hover:bg-purple-700' 
+                          : 'bg-green-600 hover:bg-green-700'
+                      }`}
+                    >
+                      {isSaving || isProcessingPayment ? (
+                        <>
+                          <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
+                          {isProcessingPayment ? 'Redirecting to PhonePe...' : 'Processing...'}
+                        </>
+                      ) : (
+                        <>
+                          {formData.paymentMethod === 'phonepe' ? (
+                            <>
+                              <Smartphone className="w-5 h-5 mr-2" />
+                              Proceed to PhonePe Payment
+                            </>
+                          ) : (
+                            <>
+                              <CheckCircle className="w-5 h-5 mr-2" />
+                              Place Order
+                            </>
+                          )}
+                        </>
+                      )}
+                    </button>
                   </div>
                 </div>
               )}
-
-              {/* Navigation Buttons */}
-              <div className="flex justify-between mt-8">
-                {step > 1 && (
-                  <button
-                    onClick={() => setStep(step - 1)}
-                    className="px-6 py-3 border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-50 transition-colors"
-                  >
-                    Back
-                  </button>
-                )}
-                
-                {step < 3 ? (
-                  <button
-                    onClick={() => setStep(step + 1)}
-                    className="px-6 py-3 bg-primary-600 text-white rounded-lg font-semibold hover:bg-primary-700 transition-colors ml-auto"
-                  >
-                    Continue
-                  </button>
-                ) : (
-                  <button
-                    onClick={handlePlaceOrder}
-                    className="px-8 py-3 bg-primary-600 text-white rounded-lg font-semibold hover:bg-primary-700 transition-colors ml-auto"
-                  >
-                    Place Order
-                  </button>
-                )}
-              </div>
             </motion.div>
           </div>
 
-          {/* Order Summary */}
+          {/* Order Summary Section */}
           <div className="lg:col-span-1">
             <motion.div
               initial={{ opacity: 0, x: 20 }}
@@ -479,17 +1084,35 @@ export default function CheckoutPage() {
               <h3 className="text-xl font-bold text-gray-900 mb-4">Order Summary</h3>
               
               <div className="space-y-4 mb-6">
-                {orderItems.map((item) => (
-                  <div key={item.id} className="flex justify-between">
-                    <div>
+                {cart.cartItems.map((item) => (
+                  <div key={item.id} className="flex justify-between text-sm">
+                    <div className="flex-1">
                       <p className="font-medium text-gray-900">{item.name}</p>
-                      <p className="text-sm text-gray-600">Qty: {item.quantity}</p>
+                      <p className="text-gray-600">Qty: {item.quantity}</p>
+                      {item.addons && item.addons.length > 0 && (
+                        <div className="mt-1">
+                          {item.addons.map((addon) => (
+                            <p key={addon.id} className="text-xs text-gray-500">
+                              + {addon.name}
+                            </p>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                    <p className="font-semibold">₹{(item.price * item.quantity).toLocaleString()}</p>
+                    <div className="text-right">
+                      <p className="font-medium text-gray-900">
+                        ₹{(item.price * item.quantity).toLocaleString()}
+                      </p>
+                      {item.addons && item.addons.length > 0 && (
+                        <p className="text-xs text-gray-500">
+                          +₹{(item.addons.reduce((sum, addon) => sum + addon.price, 0) * item.quantity).toLocaleString()}
+                        </p>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
-              
+
               <div className="border-t border-gray-200 pt-4 space-y-2">
                 <div className="flex justify-between text-gray-600">
                   <span>Subtotal</span>
@@ -497,11 +1120,30 @@ export default function CheckoutPage() {
                 </div>
                 <div className="flex justify-between text-gray-600">
                   <span>GST (18%)</span>
-                  <span>₹{tax.toFixed(0)}</span>
+                  <span>₹{tax.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between text-xl font-bold text-gray-900 pt-2 border-t border-gray-200">
                   <span>Total</span>
-                  <span>₹{total.toFixed(0)}</span>
+                  <span>₹{total.toLocaleString()}</span>
+                </div>
+              </div>
+
+              {step === 2 && formData.preferredDate && formData.preferredTime && (
+                <div className="mt-6 p-4 bg-blue-50 rounded-lg">
+                  <p className="text-sm font-medium text-blue-900">Scheduled for:</p>
+                  <p className="text-sm text-blue-700">{formData.preferredDate}</p>
+                  <p className="text-sm text-blue-700">{formData.preferredTime}</p>
+                </div>
+              )}
+
+              <div className="mt-6 space-y-2">
+                <div className="flex items-center text-sm text-gray-600">
+                  <Shield className="w-4 h-4 mr-2 text-green-600" />
+                  <span>Secure checkout</span>
+                </div>
+                <div className="flex items-center text-sm text-gray-600">
+                  <CheckCircle className="w-4 h-4 mr-2 text-green-600" />
+                  <span>100% satisfaction guaranteed</span>
                 </div>
               </div>
             </motion.div>
@@ -511,3 +1153,5 @@ export default function CheckoutPage() {
     </div>
   );
 }
+
+export default CheckoutPage;

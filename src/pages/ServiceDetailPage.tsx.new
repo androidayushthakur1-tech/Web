@@ -1,0 +1,541 @@
+import { useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
+import { 
+  Star, 
+  Clock, 
+  MapPin, 
+  Plus, 
+  Minus, 
+  Shield, 
+  Award, 
+  Users, 
+  Phone,
+  MessageSquare,
+  CheckCircle,
+  ArrowLeft,
+  Package 
+} from 'lucide-react';
+
+interface BookingDetails {
+  serviceId: string;
+  quantity: number;
+  selectedDate: string;
+  selectedTime: string;
+  selectedAddons: string[];
+  totalAmount: number;
+}
+
+interface Service {
+  id: string;
+  name: string;
+  category: string;
+  price: number;
+  originalPrice?: number;
+  rating: number;
+  reviewCount: number;
+  duration: string;
+  location: string;
+  provider: {
+    name: string;
+    experience: string;
+    rating: number;
+    reviewCount: number;
+    location: string;
+    verified: boolean;
+  };
+  longDescription: string;
+  images: string[];
+  discount?: number;
+  features: string[];
+  includes: string[];
+  hasAddons: boolean;
+}
+
+interface ServiceAddon {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  duration?: string;
+  popular?: boolean;
+}
+
+export default function ServiceDetailPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { user } = useAuth();
+  
+  const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
+  const [quantity, setQuantity] = useState(1);
+  const [selectedDate, setSelectedDate] = useState('');
+  const [selectedTime, setSelectedTime] = useState('');
+  const [activeTab, setActiveTab] = useState('overview');
+
+  // Restore booking details if redirected from login
+  useEffect(() => {
+    const savedDetails = sessionStorage.getItem('pendingBooking');
+    if (savedDetails) {
+      const details: BookingDetails = JSON.parse(savedDetails);
+      if (details.serviceId === id) {
+        setQuantity(details.quantity);
+        setSelectedDate(details.selectedDate);
+        setSelectedTime(details.selectedTime);
+        setSelectedAddons(details.selectedAddons);
+      }
+      sessionStorage.removeItem('pendingBooking');
+    }
+  }, [id]);
+
+  const service: Service = {
+    id: id || '1',
+    name: 'Premium Hydration Facial',
+    category: 'beauty',
+    price: 799,
+    originalPrice: 999,
+    rating: 4.9,
+    reviewCount: 156,
+    duration: '60 min',
+    location: 'Chandigarh',
+    provider: {
+      name: 'Beauty & Care',
+      experience: '5+ years',
+      rating: 4.8,
+      reviewCount: 450,
+      location: 'Chandigarh',
+      verified: true
+    },
+    longDescription: 'Experience the ultimate in facial hydration with our premium service...',
+    images: [
+      'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=600&h=400&fit=crop',
+      'https://images.unsplash.com/photo-1552693673-1bf958298935?w=600&h=400&fit=crop',
+      'https://images.unsplash.com/photo-1616394584738-fc6e612e71b9?w=600&h=400&fit=crop',
+      'https://images.unsplash.com/photo-1515377905703-c4788e51af15?w=600&h=400&fit=crop'
+    ],
+    discount: 20,
+    features: [
+      'Deep cleansing and exfoliation',
+      'Organic product application',
+      'Professional skin analysis',
+      'Relaxing facial massage',
+      'Moisturizing treatment',
+      'UV protection application'
+    ],
+    includes: [
+      'Pre-treatment consultation',
+      'Premium organic products',
+      'Professional equipment',
+      'Post-treatment skincare guide',
+      '7-day follow-up support'
+    ],
+    hasAddons: true
+  };
+
+  const addons: ServiceAddon[] = [
+    {
+      id: 'eye-treatment',
+      name: 'Eye Treatment',
+      description: 'Specialized under-eye treatment for dark circles and puffiness',
+      price: 299,
+      duration: '15 min',
+      popular: true
+    },
+    {
+      id: 'neck-treatment',
+      name: 'Neck & Décolletage Care',
+      description: 'Anti-aging treatment for neck and chest area',
+      price: 399,
+      duration: '20 min'
+    }
+  ];
+
+  const handleAddonToggle = (addonId: string) => {
+    setSelectedAddons(prev => 
+      prev.includes(addonId) 
+        ? prev.filter(id => id !== addonId)
+        : [...prev, addonId]
+    );
+  };
+
+  const calculateTotal = () => {
+    let total = service.price * quantity;
+    selectedAddons.forEach(addonId => {
+      const addon = addons.find(a => a.id === addonId);
+      if (addon) total += addon.price * quantity;
+    });
+    return total;
+  };
+
+  const calculateDuration = () => {
+    let totalMinutes = parseInt(service.duration);
+    selectedAddons.forEach(addonId => {
+      const addon = addons.find(a => a.id === addonId);
+      if (addon?.duration) {
+        totalMinutes += parseInt(addon.duration);
+      }
+    });
+    return `${totalMinutes} min`;
+  };
+
+  const handleBooking = (type: 'book' | 'cart') => {
+    // Validate required fields
+    if (!selectedDate || !selectedTime) {
+      alert('Please select both date and time');
+      return;
+    }
+
+    if (!user) {
+      // Save booking details
+      const bookingDetails: BookingDetails = {
+        serviceId: id!,
+        quantity,
+        selectedDate,
+        selectedTime,
+        selectedAddons,
+        totalAmount: calculateTotal()
+      };
+      sessionStorage.setItem('pendingBooking', JSON.stringify(bookingDetails));
+      
+      // Redirect to login with return path
+      const returnPath = location.pathname;
+      navigate('/login', { state: { returnPath } });
+      return;
+    }
+
+    // Handle authenticated booking
+    const cartItem = {
+      id: service.id,
+      name: service.name,
+      price: service.price,
+      image: service.images[0],
+      quantity,
+      date: selectedDate,
+      time: selectedTime,
+      duration: calculateDuration(),
+      addons: selectedAddons.map(id => addons.find(a => a.id === id)).filter(Boolean)
+    };
+
+    if (type === 'cart') {
+      // Add to cart
+      const existingCart = localStorage.getItem('cart');
+      const cartItems = existingCart ? JSON.parse(existingCart) : [];
+      cartItems.push(cartItem);
+      localStorage.setItem('cart', JSON.stringify(cartItems));
+      navigate('/cart');
+    } else {
+      // Proceed to checkout
+      localStorage.setItem('checkoutItem', JSON.stringify(cartItem));
+      navigate('/checkout');
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <div className="max-w-7xl mx-auto px-4 py-8">
+        <div className="mb-6">
+          <button
+            onClick={() => navigate(-1)}
+            className="flex items-center text-gray-600 hover:text-gray-900"
+          >
+            <ArrowLeft className="h-4 w-4 mr-1" />
+            Back to Services
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          {/* Left Column */}
+          <div className="lg:col-span-2">
+            <div className="bg-white rounded-2xl shadow-sm overflow-hidden mb-8">
+              <img
+                src={service.images[0]}
+                alt={service.name}
+                className="w-full h-96 object-cover"
+              />
+            </div>
+
+            <div className="bg-white rounded-2xl shadow-sm p-8 mb-8">
+              <div className="flex justify-between items-start mb-6">
+                <div>
+                  <h1 className="text-3xl font-bold text-gray-900 mb-2">{service.name}</h1>
+                  <div className="flex items-center space-x-4 text-sm text-gray-600">
+                    <div className="flex items-center space-x-1">
+                      <Star className="h-4 w-4 text-yellow-400 fill-current" />
+                      <span className="font-medium">{service.rating}</span>
+                      <span>({service.reviewCount} reviews)</span>
+                    </div>
+                    <div className="flex items-center space-x-1">
+                      <Clock className="h-4 w-4" />
+                      <span>{service.duration}</span>
+                    </div>
+                    <div className="flex items-center space-x-1">
+                      <MapPin className="h-4 w-4" />
+                      <span>{service.location}</span>
+                    </div>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-3xl font-bold text-primary-600">₹{service.price}</div>
+                  {service.originalPrice && (
+                    <div className="text-lg text-gray-400 line-through">₹{service.originalPrice}</div>
+                  )}
+                  {service.discount && (
+                    <div className="text-sm text-green-600 font-semibold">{service.discount}% OFF</div>
+                  )}
+                </div>
+              </div>
+
+              <div className="border-b border-gray-200 mb-6">
+                <nav className="-mb-px flex space-x-8">
+                  {[
+                    { id: 'overview', name: 'Overview' },
+                    { id: 'details', name: 'What\'s Included' }
+                  ].map(tab => (
+                    <button
+                      key={tab.id}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`py-2 px-1 border-b-2 font-medium text-sm ${
+                        activeTab === tab.id
+                          ? 'border-primary-500 text-primary-600'
+                          : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                      }`}
+                    >
+                      {tab.name}
+                    </button>
+                  ))}
+                </nav>
+              </div>
+
+              {activeTab === 'overview' && (
+                <div className="space-y-6">
+                  <p className="text-gray-700 leading-relaxed">{service.longDescription}</p>
+                  
+                  <div>
+                    <h3 className="text-lg font-semibold text-gray-900 mb-3">Key Features</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {service.features.map((feature, index) => (
+                        <div key={index} className="flex items-center space-x-2">
+                          <CheckCircle className="h-5 w-5 text-green-500" />
+                          <span className="text-gray-700">{feature}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center space-x-6 pt-4 border-t">
+                    <div className="flex items-center space-x-2">
+                      <Shield className="h-5 w-5 text-blue-500" />
+                      <span className="text-sm text-gray-600">100% Satisfaction Guaranteed</span>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <Award className="h-5 w-5 text-purple-500" />
+                      <span className="text-sm text-gray-600">Certified Professional</span>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <Users className="h-5 w-5 text-green-500" />
+                      <span className="text-sm text-gray-600">500+ Happy Customers</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'details' && (
+                <div>
+                  <h3 className="text-lg font-semibold text-gray-900 mb-4">What's Included</h3>
+                  <div className="space-y-3">
+                    {service.includes.map((item, index) => (
+                      <div key={index} className="flex items-center space-x-3">
+                        <CheckCircle className="h-5 w-5 text-green-500 flex-shrink-0" />
+                        <span className="text-gray-700">{item}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {service.hasAddons && (
+              <div className="bg-white rounded-2xl shadow-sm p-8">
+                <div className="flex items-center space-x-2 mb-6">
+                  <Package className="h-6 w-6 text-primary-600" />
+                  <h2 className="text-2xl font-bold text-gray-900">Available Add-ons</h2>
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {addons.map(addon => (
+                    <div
+                      key={addon.id}
+                      className={`border rounded-xl p-4 cursor-pointer transition-colors ${
+                        selectedAddons.includes(addon.id)
+                          ? 'border-primary-500 bg-primary-50'
+                          : 'border-gray-200 hover:border-primary-300'
+                      }`}
+                      onClick={() => handleAddonToggle(addon.id)}
+                    >
+                      <div className="flex justify-between items-start">
+                        <div className="flex-1">
+                          <div className="flex items-center space-x-2 mb-2">
+                            <h3 className="font-semibold text-gray-900">{addon.name}</h3>
+                            {addon.popular && (
+                              <span className="text-xs bg-orange-100 text-orange-800 px-2 py-1 rounded-full">
+                                Popular
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-gray-600 text-sm mb-2">{addon.description}</p>
+                          <div className="flex items-center space-x-4 text-sm text-gray-500">
+                            <span className="font-semibold text-primary-600">₹{addon.price}</span>
+                            {addon.duration && (
+                              <span className="flex items-center space-x-1">
+                                <Clock className="h-3 w-3" />
+                                <span>{addon.duration}</span>
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${
+                          selectedAddons.includes(addon.id)
+                            ? 'border-primary-500 bg-primary-500'
+                            : 'border-gray-300'
+                        }`}>
+                          {selectedAddons.includes(addon.id) && (
+                            <CheckCircle className="h-4 w-4 text-white" />
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Right Column */}
+          <div className="lg:col-span-1">
+            <div className="bg-white rounded-2xl shadow-sm p-8 sticky top-8">
+              <h2 className="text-2xl font-bold text-gray-900 mb-6">Book This Service</h2>
+              
+              {/* Number of People */}
+              <div className="mb-6">
+                <label className="block text-sm font-medium text-gray-700 mb-3">
+                  Number of People
+                </label>
+                <div className="flex items-center space-x-4">
+                  <button
+                    onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                    className="p-2 border border-gray-300 rounded-lg hover:border-primary-300"
+                  >
+                    <Minus className="h-4 w-4" />
+                  </button>
+                  <span className="text-lg font-semibold px-4">{quantity}</span>
+                  <button
+                    onClick={() => setQuantity(quantity + 1)}
+                    className="p-2 border border-gray-300 rounded-lg hover:border-primary-300"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Date Selection */}
+              <div className="mb-6">
+                <label className="block text-sm font-medium text-gray-700 mb-3">
+                  Select Date
+                </label>
+                <input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  min={new Date().toISOString().split('T')[0]}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                />
+              </div>
+
+              {/* Time Selection */}
+              <div className="mb-6">
+                <label className="block text-sm font-medium text-gray-700 mb-3">
+                  Select Time
+                </label>
+                <select
+                  value={selectedTime}
+                  onChange={(e) => setSelectedTime(e.target.value)}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                >
+                  <option value="">Choose a time</option>
+                  <option value="09:00">9:00 AM</option>
+                  <option value="10:00">10:00 AM</option>
+                  <option value="11:00">11:00 AM</option>
+                  <option value="14:00">2:00 PM</option>
+                  <option value="15:00">3:00 PM</option>
+                  <option value="16:00">4:00 PM</option>
+                </select>
+              </div>
+
+              {/* Price Breakdown */}
+              <div className="border-t pt-4 mb-6">
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span>Service ({quantity}x)</span>
+                    <span>₹{service.price * quantity}</span>
+                  </div>
+                  
+                  {selectedAddons.map(addonId => {
+                    const addon = addons.find(a => a.id === addonId);
+                    return addon ? (
+                      <div key={addonId} className="flex justify-between text-gray-600">
+                        <span>{addon.name} ({quantity}x)</span>
+                        <span>₹{addon.price * quantity}</span>
+                      </div>
+                    ) : null;
+                  })}
+                </div>
+                
+                <div className="border-t mt-4 pt-4">
+                  <div className="flex justify-between items-center">
+                    <span className="text-lg font-bold">Total</span>
+                    <span className="text-2xl font-bold text-primary-600">₹{calculateTotal()}</span>
+                  </div>
+                  <div className="text-sm text-gray-500 mt-1">
+                    Duration: {calculateDuration()}
+                  </div>
+                </div>
+              </div>
+
+              {/* Booking Actions */}
+              <div className="space-y-3">
+                <button 
+                  onClick={() => handleBooking('book')}
+                  className="w-full bg-primary-600 text-white py-3 rounded-lg hover:bg-primary-700 transition-colors font-semibold"
+                >
+                  Book Now - ₹{calculateTotal()}
+                </button>
+                <button 
+                  onClick={() => handleBooking('cart')}
+                  className="w-full border border-primary-600 text-primary-600 py-3 rounded-lg hover:bg-primary-50 transition-colors font-semibold"
+                >
+                  Add to Cart
+                </button>
+              </div>
+
+              {/* Contact Options */}
+              <div className="mt-6 pt-6 border-t">
+                <h4 className="font-semibold text-gray-900 mb-3">Need Help?</h4>
+                <div className="space-y-2">
+                  <button className="w-full flex items-center space-x-3 p-3 border border-gray-200 rounded-lg hover:border-primary-300 transition-colors">
+                    <Phone className="h-5 w-5 text-gray-400" />
+                    <span className="text-sm">Call Provider</span>
+                  </button>
+                  <button className="w-full flex items-center space-x-3 p-3 border border-gray-200 rounded-lg hover:border-primary-300 transition-colors">
+                    <MessageSquare className="h-5 w-5 text-gray-400" />
+                    <span className="text-sm">Chat with Provider</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

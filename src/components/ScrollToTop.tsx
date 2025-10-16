@@ -5,11 +5,10 @@ export default function ScrollToTop() {
   const { pathname } = useLocation();
 
   useEffect(() => {
-    // Scroll to top when pathname changes
+    // Only scroll to top on route changes
     window.scrollTo({
       top: 0,
-      left: 0,
-      behavior: 'smooth'
+      behavior: 'instant'
     });
   }, [pathname]);
 

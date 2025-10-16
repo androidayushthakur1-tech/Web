@@ -1,19 +1,34 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Menu, X, Phone, Search, MapPin, User, ShoppingBag } from 'lucide-react';
+import { Menu, X, Phone, Search, MapPin, User, ShoppingBag, LogOut, ChevronDown, UserCircle, Settings, Heart } from 'lucide-react';
 import { getServiceSuggestions } from '../data/servicesData';
+import { useAuth } from '../contexts/AuthContext';
+import { useCart } from '../contexts/CartContext';
 import logo from '../assets/images/logo.png';
 
-export default function Header() {
+  export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [showUserDropdown, setShowUserDropdown] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
   const [searchSuggestions, setSearchSuggestions] = useState<string[]>([]);
   const [userLocation, setUserLocation] = useState('Detecting location...');
   const [locationLoading, setLocationLoading] = useState(true);
+  const { user, logout } = useAuth();
+  const { cartCount } = useCart();
   const navigate = useNavigate();
   const location = useLocation();
   const searchRef = useRef<HTMLDivElement>(null);
+  const userDropdownRef = useRef<HTMLDivElement>(null);
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+      navigate('/');
+    } catch (error) {
+      console.error('Logout failed:', error);
+    }
+  };
 
   const navigation = [
     { name: 'Home', href: '/' },
@@ -41,22 +56,22 @@ export default function Header() {
                 setUserLocation(city);
               } catch (error) {
                 // Fallback to major cities in India
-                setUserLocation('Chandigarh, India');
+                setUserLocation('Bilaspur, Himachal Pradesh');
               }
               setLocationLoading(false);
             },
             (error) => {
               console.log('Location access denied:', error);
-              setUserLocation('Chandigarh, India'); // Default location
+              setUserLocation('Bilaspur, Himachal Pradesh'); // Default location
               setLocationLoading(false);
             }
           );
         } else {
-          setUserLocation('Chandigarh, India');
+          setUserLocation('Bilaspur, Himachal Pradesh');
           setLocationLoading(false);
         }
       } catch (error) {
-        setUserLocation('Chandigarh, India');
+        setUserLocation('Bilaspur, Himachal Pradesh');
         setLocationLoading(false);
       }
     };
@@ -92,6 +107,9 @@ export default function Header() {
     const handleClickOutside = (event: MouseEvent) => {
       if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
         setShowSearchSuggestions(false);
+      }
+      if (userDropdownRef.current && !userDropdownRef.current.contains(event.target as Node)) {
+        setShowUserDropdown(false);
       }
     };
 
@@ -201,27 +219,89 @@ export default function Header() {
             
             {/* Action Buttons */}
             <div className="flex items-center space-x-4">
-              <Link to="/account" className="p-2 text-gray-600 hover:text-primary-600">
-                <User className="h-5 w-5" />
-              </Link>
-              <Link to="/admin" className="p-2 text-gray-600 hover:text-orange-600" title="Admin Panel">
-                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                </svg>
-              </Link>
-              <Link to="/cart" className="p-2 text-gray-600 hover:text-primary-600 relative">
+              <Link to="/cart" className="flex items-center space-x-2 p-2 text-gray-600 hover:text-primary-600 relative">
                 <ShoppingBag className="h-5 w-5" />
-                <span className="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
-                  2
-                </span>
+                <span className="text-sm font-medium">Cart</span>
+                {cartCount > 0 && (
+                  <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
+                    {cartCount}
+                  </span>
+                )}
               </Link>
-              <Link
-                to="/services"
-                className="bg-primary-600 text-white px-6 py-2 rounded-lg hover:bg-primary-700 transition-colors font-medium"
+              
+              {/* User Account Dropdown */}
+              <div 
+                className="relative" 
+                ref={userDropdownRef}
+                onMouseEnter={() => setShowUserDropdown(true)}
+                onMouseLeave={() => setShowUserDropdown(false)}
               >
-                Book Service
-              </Link>
+                <button
+                  onClick={() => setShowUserDropdown(!showUserDropdown)}
+                  className="flex items-center space-x-2 bg-primary-600 text-white px-4 py-2 rounded-lg hover:bg-primary-700 transition-colors font-medium"
+                >
+                  <User className="h-5 w-5" />
+                  <span>Hello, {user?.displayName?.split(' ')[0] || 'Guest'}</span>
+                  <ChevronDown className={`h-4 w-4 transition-transform ${showUserDropdown ? 'rotate-180' : ''}`} />
+                </button>
+                
+                {showUserDropdown && (
+                  <div className="absolute right-0 mt-2 w-56 bg-white rounded-lg shadow-xl border border-gray-200 py-2 z-50 animate-fadeIn">
+                    {user ? (
+                      <>
+                        <div className="px-4 py-3 border-b border-gray-200">
+                          <p className="text-sm font-semibold text-gray-900">{user.displayName || 'User'}</p>
+                          <p className="text-xs text-gray-500 truncate">{user.email}</p>
+                        </div>
+                        <Link
+                          to="/account?tab=profile"
+                          onClick={() => setShowUserDropdown(false)}
+                          className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                        >
+                          <UserCircle className="h-4 w-4 mr-3" />
+                          My Profile
+                        </Link>
+                        <Link
+                          to="/account?tab=orders"
+                          onClick={() => setShowUserDropdown(false)}
+                          className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                        >
+                          <ShoppingBag className="h-4 w-4 mr-3" />
+                          My Bookings
+                        </Link>
+                        <hr className="my-2" />
+                        <button
+                          onClick={() => {
+                            setShowUserDropdown(false);
+                            handleLogout();
+                          }}
+                          className="flex items-center w-full px-4 py-2 text-sm text-red-600 hover:bg-red-50"
+                        >
+                          <LogOut className="h-4 w-4 mr-3" />
+                          Logout
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <Link
+                          to="/login"
+                          onClick={() => setShowUserDropdown(false)}
+                          className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                        >
+                          Login
+                        </Link>
+                        <Link
+                          to="/signup"
+                          onClick={() => setShowUserDropdown(false)}
+                          className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                        >
+                          Sign Up
+                        </Link>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </nav>
 
@@ -294,29 +374,70 @@ export default function Header() {
               </Link>
             ))}
             <div className="pt-4 space-y-2">
-              <div className="flex space-x-2">
-                <Link
-                  to="/account"
-                  onClick={() => setIsMenuOpen(false)}
-                  className="flex-1 bg-gray-100 text-gray-700 text-center px-4 py-2 rounded-lg hover:bg-gray-200 transition-colors"
-                >
-                  My Account
-                </Link>
-                <Link
-                  to="/cart"
-                  onClick={() => setIsMenuOpen(false)}
-                  className="flex-1 bg-gray-100 text-gray-700 text-center px-4 py-2 rounded-lg hover:bg-gray-200 transition-colors"
-                >
-                  Cart (2)
-                </Link>
-              </div>
-              <Link
-                to="/services"
-                onClick={() => setIsMenuOpen(false)}
-                className="block bg-primary-600 text-white text-center px-4 py-2 rounded-lg hover:bg-primary-700 transition-colors font-medium"
-              >
-                Book Service
-              </Link>
+              {user ? (
+                <>
+                  <div className="px-4 py-3 bg-gray-50 rounded-lg border border-gray-200">
+                    <p className="text-sm font-semibold text-gray-900">{user.displayName || 'User'}</p>
+                    <p className="text-xs text-gray-500 truncate">{user.email}</p>
+                  </div>
+                  <Link
+                    to="/account?tab=profile"
+                    onClick={() => setIsMenuOpen(false)}
+                    className="flex items-center px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg"
+                  >
+                    <UserCircle className="h-5 w-5 mr-3" />
+                    My Profile
+                  </Link>
+                  <Link
+                    to="/account?tab=orders"
+                    onClick={() => setIsMenuOpen(false)}
+                    className="flex items-center px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg"
+                  >
+                    <ShoppingBag className="h-5 w-5 mr-3" />
+                    My Bookings
+                  </Link>
+                  <Link
+                    to="/cart"
+                    onClick={() => setIsMenuOpen(false)}
+                    className="flex items-center px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg relative"
+                  >
+                    <ShoppingBag className="h-5 w-5 mr-3" />
+                    Cart
+                    {cartCount > 0 && (
+                      <span className="ml-auto bg-red-500 text-white text-xs rounded-full px-2 py-1">
+                        {cartCount}
+                      </span>
+                    )}
+                  </Link>
+                  <button
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      handleLogout();
+                    }}
+                    className="flex items-center w-full px-4 py-2 text-red-600 hover:bg-red-50 rounded-lg"
+                  >
+                    <LogOut className="h-5 w-5 mr-3" />
+                    Logout
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link
+                    to="/login"
+                    onClick={() => setIsMenuOpen(false)}
+                    className="block bg-primary-600 text-white text-center px-4 py-2 rounded-lg hover:bg-primary-700 transition-colors font-medium"
+                  >
+                    Login
+                  </Link>
+                  <Link
+                    to="/signup"
+                    onClick={() => setIsMenuOpen(false)}
+                    className="block bg-gray-100 text-gray-700 text-center px-4 py-2 rounded-lg hover:bg-gray-200 transition-colors"
+                  >
+                    Sign Up
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         </div>

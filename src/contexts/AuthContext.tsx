@@ -1,0 +1,190 @@
+import { createContext, useContext, useState, useEffect } from 'react';
+import type { ReactNode } from 'react';
+import { 
+  createUserWithEmailAndPassword, 
+  signInWithEmailAndPassword, 
+  signOut, 
+  onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  updatePassword,
+  updateProfile,
+  type User
+} from 'firebase/auth';
+import { auth, db } from '../config/firebase';
+import { doc, setDoc, getDoc } from 'firebase/firestore';
+import LoadingSpinner from '../components/LoadingSpinner';
+
+interface AuthContextType {
+  user: User | null;
+  loading: boolean;
+  error: string | null;
+  signup: (email: string, password: string, fullName: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
+  updateProfile: (fullName: string) => Promise<void>;
+  updatePassword: (password: string) => Promise<void>;
+  sendPasswordResetEmail: (email: string) => Promise<void>;
+  isEmailVerified: boolean;
+}
+
+const AuthContext = createContext<AuthContextType | null>(null);
+
+export const useAuth = () => {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+};
+
+interface AuthProviderProps {
+  children: ReactNode;
+}
+
+export function AuthProvider({ children }: AuthProviderProps) {
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Use a local variable to track component mount state
+    let isSubscribed = true;
+
+    const unsubscribe = onAuthStateChanged(auth, 
+      async (user) => {
+        if (!isSubscribed) return;
+
+        try {
+          if (user) {
+            const userDocRef = doc(db, 'users', user.uid);
+            const userDoc = await getDoc(userDocRef);
+            
+            if (!userDoc.exists()) {
+              await setDoc(userDocRef, {
+                uid: user.uid,
+                email: user.email,
+                fullName: user.displayName || '',
+                phoneNumber: user.phoneNumber || '',
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+                isEmailVerified: user.emailVerified,
+                lastLogin: new Date().toISOString(),
+                role: 'user',
+                addresses: []
+              });
+            }
+          }
+          setUser(user);
+        } catch (err) {
+          console.error('Error handling auth state change:', err);
+          if (isSubscribed) {
+            setError(err instanceof Error ? err.message : 'An error occurred');
+          }
+        } finally {
+          if (isSubscribed) {
+            setLoading(false);
+          }
+        }
+      },
+      (error) => {
+        console.error('Auth state change error:', error);
+        if (isSubscribed) {
+          setError(error.message);
+          setLoading(false);
+        }
+      }
+    );
+
+    return () => {
+      isSubscribed = false;
+      unsubscribe();
+    };
+  }, []);
+
+  const signup = async (email: string, password: string, fullName: string) => {
+    try {
+      const { user: newUser } = await createUserWithEmailAndPassword(auth, email, password);
+      
+      // Update the user's display name in Firebase Auth
+      await updateProfile(newUser, { displayName: fullName });
+      
+      // Create/update the user document with the full name
+      const userDocRef = doc(db, 'users', newUser.uid);
+      await setDoc(userDocRef, {
+        uid: newUser.uid,
+        email: newUser.email,
+        fullName: fullName,
+        phoneNumber: '',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        isEmailVerified: false,
+        lastLogin: new Date().toISOString(),
+        role: 'user',
+        addresses: []
+      });
+      
+      await sendEmailVerification(newUser);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'An error occurred during signup');
+      throw err;
+    }
+  };
+
+  const login = async (email: string, password: string) => {
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'An error occurred during login');
+      throw err;
+    }
+  };
+
+  const logout = async () => {
+    try {
+      await signOut(auth);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'An error occurred during logout');
+      throw err;
+    }
+  };
+
+  const value: AuthContextType = {
+    user,
+    loading,
+    error,
+    signup,
+    login,
+    logout,
+    updateProfile: async (fullName: string) => {
+      if (!user) throw new Error('No user logged in');
+      await updateProfile(user, { displayName: fullName });
+      
+      // Update Firestore document
+      const userDocRef = doc(db, 'users', user.uid);
+      await setDoc(userDocRef, {
+        fullName,
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+    },
+    updatePassword: async (newPassword: string) => {
+      if (!user) throw new Error('No user logged in');
+      await updatePassword(user, newPassword);
+    },
+    sendPasswordResetEmail: async (email: string) => {
+      await sendPasswordResetEmail(auth, email);
+    },
+    isEmailVerified: user?.emailVerified ?? false
+  };
+
+  // Show loading spinner while initializing auth state
+  if (loading) {
+    return <LoadingSpinner />;
+  }
+
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+    </AuthContext.Provider>
+  );
+}

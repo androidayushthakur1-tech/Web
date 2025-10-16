@@ -96,22 +96,11 @@ export default function AllServicesPage() {
           </div>
           <div className="flex items-center text-sm text-gray-500">
             <MapPin className="h-4 w-4 mr-1" />
-            {service.provider.location}
+            Himachal Pradesh
           </div>
         </div>
 
-        <div className="flex items-center justify-between">
-          <div className="flex items-center">
-            <img
-              src="/api/placeholder/32/32"
-              alt={service.provider.name}
-              className="w-8 h-8 rounded-full mr-2"
-            />
-            <div>
-              <p className="text-sm font-medium text-gray-900">{service.provider.name}</p>
-              <p className="text-xs text-gray-500">{service.provider.experience} experience</p>
-            </div>
-          </div>
+        <div className="flex items-center justify-end">
           <Link
             to={`/service/${service.id}`}
             className="bg-primary-600 text-white px-6 py-2 rounded-lg font-medium hover:bg-primary-700 transition-colors flex items-center"
@@ -153,6 +142,10 @@ export default function AllServicesPage() {
             <div className="flex items-center text-sm text-gray-500">
               <Clock className="h-4 w-4 mr-1" />
               {service.duration}
+            </div>
+            <div className="flex items-center text-sm text-gray-500">
+              <MapPin className="h-4 w-4 mr-1" />
+              Himachal Pradesh
             </div>
           </div>
           <Link
@@ -203,7 +196,8 @@ export default function AllServicesPage() {
               <select
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
-                className="px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                className="px-4 py-3 bg-white text-gray-700 border-2 border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none cursor-pointer shadow-sm hover:border-gray-300 transition-colors appearance-none"
+                style={{ backgroundImage: "url(\"data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e\")", backgroundPosition: "right 0.5rem center", backgroundRepeat: "no-repeat", backgroundSize: "1.5em 1.5em", paddingRight: "2.5rem" }}
               >
                 <option value="all">All Categories</option>
                 {categories.map(category => (
@@ -214,7 +208,8 @@ export default function AllServicesPage() {
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
-                className="px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                className="px-4 py-3 bg-white text-gray-700 border-2 border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none cursor-pointer shadow-sm hover:border-gray-300 transition-colors appearance-none"
+                style={{ backgroundImage: "url(\"data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e\")", backgroundPosition: "right 0.5rem center", backgroundRepeat: "no-repeat", backgroundSize: "1.5em 1.5em", paddingRight: "2.5rem" }}
               >
                 <option value="popular">Most Popular</option>
                 <option value="price-low">Price: Low to High</option>

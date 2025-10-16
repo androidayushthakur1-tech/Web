@@ -1,24 +1,59 @@
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
+import { useCart } from '../contexts/CartContext';
 import { 
   Star, 
   Clock, 
   MapPin, 
   Plus, 
   Minus, 
-  Heart, 
-  Share2, 
   Shield, 
   Award, 
   Users, 
   Phone,
   MessageSquare,
   CheckCircle,
+  AlertCircle,
   ArrowLeft,
-  Package,
-  Plane
+  Package 
 } from 'lucide-react';
+
+interface BookingDetails {
+  serviceId: string;
+  quantity: number;
+  selectedDate: string;
+  selectedTime: string;
+  selectedAddons: string[];
+  totalAmount: number;
+}
+
+interface Service {
+  id: string;
+  name: string;
+  category: string;
+  price: number;
+  originalPrice?: number;
+  rating: number;
+  reviewCount: number;
+  duration: string;
+  location: string;
+  provider: {
+    name: string;
+    experience: string;
+    rating: number;
+    reviewCount: number;
+    location: string;
+    verified: boolean;
+  };
+  longDescription: string;
+  images: string[];
+  discount?: number;
+  features: string[];
+  includes: string[];
+  hasAddons: boolean;
+}
 
 interface ServiceAddon {
   id: string;
@@ -29,167 +64,546 @@ interface ServiceAddon {
   popular?: boolean;
 }
 
-interface TravelPackage {
-  id: string;
-  name: string;
-  description: string;
-  basePrice: number;
-  duration: string;
-  includes: string[];
-  popular?: boolean;
-}
-
 export default function ServiceDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { user } = useAuth();
+  const { addToCart } = useCart();
+  
   const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
-  const [selectedPackage, setSelectedPackage] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [selectedDate, setSelectedDate] = useState('');
   const [selectedTime, setSelectedTime] = useState('');
-  const [customRequest, setCustomRequest] = useState('');
-  const [quoteAmount, setQuoteAmount] = useState('');
-  const [showQuoteForm, setShowQuoteForm] = useState(false);
   const [activeTab, setActiveTab] = useState('overview');
+  const [showToast, setShowToast] = useState(false);
+  const [toastMessage, setToastMessage] = useState('');
+  const [toastType, setToastType] = useState<'success' | 'error'>('success');
 
-  // Mock service data - in real app, fetch based on ID
-  const service = {
-    id: id || '1',
-    name: 'Premium Hydration Facial',
-    category: 'beauty',
-    price: 799,
-    originalPrice: 999,
-    rating: 4.9,
-    reviewCount: 156,
-    duration: '60 min',
-    description: 'Experience our signature hydration facial treatment that rejuvenates your skin with premium organic products. Our expert beauticians provide personalized care to give you glowing, healthy skin.',
-    longDescription: 'Our Premium Hydration Facial is a comprehensive skincare treatment designed to deeply moisturize and revitalize your skin. Using cutting-edge techniques and premium organic products, our certified beauticians will cleanse, exfoliate, and hydrate your skin, leaving you with a radiant, youthful glow.',
-    provider: 'Beauty Expert Sarah',
-    location: 'Chandigarh',
-    images: [
-      'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=600&h=400&fit=crop&crop=face',
-      'https://images.unsplash.com/photo-1596178065887-1198b6148b2b?w=600&h=400&fit=crop',
-      'https://images.unsplash.com/photo-1616394584738-fc6e612e71b9?w=600&h=400&fit=crop',
-      'https://images.unsplash.com/photo-1515377905703-c4788e51af15?w=600&h=400&fit=crop'
-    ],
-    discount: 20,
-    popular: true,
-    features: [
-      'Deep cleansing and exfoliation',
-      'Organic product application',
-      'Professional skin analysis',
-      'Relaxing facial massage',
-      'Moisturizing treatment',
-      'UV protection application'
-    ],
-    includes: [
-      'Pre-treatment consultation',
-      'Premium organic products',
-      'Professional equipment',
-      'Post-treatment skincare guide',
-      '7-day follow-up support'
-    ],
-    hasAddons: true,
-    hasTravelPackages: false,
-    allowsCustomQuote: true
-  };
-
-  const addons: ServiceAddon[] = [
-    {
-      id: 'eye-treatment',
-      name: 'Eye Treatment',
-      description: 'Specialized under-eye treatment for dark circles and puffiness',
-      price: 299,
-      duration: '15 min',
-      popular: true
-    },
-    {
-      id: 'neck-treatment',
-      name: 'Neck & Décolletage Care',
-      description: 'Anti-aging treatment for neck and chest area',
-      price: 399,
-      duration: '20 min'
-    },
-    {
-      id: 'lip-treatment',
-      name: 'Lip Hydration Treatment',
-      description: 'Intensive lip moisturizing and plumping treatment',
-      price: 199,
-      duration: '10 min'
-    },
-    {
-      id: 'hair-mask',
-      name: 'Hair Conditioning Mask',
-      description: 'Deep conditioning treatment for healthy, shiny hair',
-      price: 499,
-      duration: '30 min'
+  // Restore booking details if redirected from login
+  useEffect(() => {
+    const savedDetails = sessionStorage.getItem('pendingBooking');
+    if (savedDetails) {
+      const details: BookingDetails = JSON.parse(savedDetails);
+      if (details.serviceId === id) {
+        setQuantity(details.quantity);
+        setSelectedDate(details.selectedDate);
+        setSelectedTime(details.selectedTime);
+        setSelectedAddons(details.selectedAddons);
+      }
+      sessionStorage.removeItem('pendingBooking');
     }
-  ];
+  }, [id]);
 
-  const travelPackages: TravelPackage[] = [
+  // Generate service data dynamically based on ID
+  const allServicesData = [
     {
-      id: 'goa-wellness',
-      name: 'Goa Wellness Retreat',
-      description: 'Complete beauty and wellness package in beautiful Goa',
-      basePrice: 15999,
-      duration: '3 Days / 2 Nights',
-      includes: [
-        'Accommodation in 4-star resort',
-        'Daily beauty treatments',
-        'Healthy meals included',
-        'Beach yoga sessions',
-        'Spa access',
-        'Transportation'
+      id: 1,
+      name: 'Hydration Facial',
+      category: 'beauty',
+      price: 10,
+      originalPrice: 999,
+      rating: 4.9,
+      reviewCount: 156,
+      duration: '60 min',
+      location: 'Himachal Pradesh',
+      provider: {
+        name: 'Beauty Expert Sarah',
+        experience: '5+ years',
+        rating: 4.8,
+        reviewCount: 234,
+        location: 'Shimla, Himachal Pradesh',
+        verified: true
+      },
+      longDescription: 'Experience the ultimate hydration therapy for your skin with our premium facial treatment. Our expert estheticians use organic, dermatologically-tested products that deeply moisturize and rejuvenate your skin, leaving it soft, supple, and glowing. Perfect for all skin types, especially dry and sensitive skin.',
+      images: [
+        'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=600&h=400&fit=crop&crop=face',
+        'https://images.unsplash.com/photo-1487412912498-0447578fcca8?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1515377905703-c4788e51af15?w=600&h=400&fit=crop'
       ],
-      popular: true
+      discount: 20,
+      features: [
+        'Deep cleansing and exfoliation',
+        'Organic product application',
+        'Professional skin analysis',
+        'Relaxing facial massage',
+        'Moisturizing treatment',
+        'UV protection application'
+      ],
+      includes: [
+        'Pre-treatment consultation',
+        'Premium organic products',
+        'Professional equipment',
+        'Post-treatment skincare guide',
+        '7-day follow-up support'
+      ],
+      hasAddons: true,
+      addons: [
+        {
+          id: 'eye-treatment',
+          name: 'Eye Treatment',
+          description: 'Specialized under-eye treatment for dark circles and puffiness',
+          price: 5,
+          duration: '15 min',
+          popular: true
+        },
+        {
+          id: 'neck-treatment',
+          name: 'Neck & Décolletage Care',
+          description: 'Anti-aging treatment for neck and chest area',
+          price: 5,
+          duration: '20 min'
+        }
+      ]
     },
     {
-      id: 'rishikesh-detox',
-      name: 'Rishikesh Detox Package',
-      description: 'Spiritual and physical cleansing in the yoga capital',
-      basePrice: 12999,
-      duration: '4 Days / 3 Nights',
+      id: 2,
+      name: 'Pipe Repair & Maintenance',
+      category: 'plumbing',
+      price: 299,
+      originalPrice: 399,
+      rating: 4.8,
+      reviewCount: 89,
+      duration: '45 min',
+      location: 'Himachal Pradesh',
+      provider: {
+        name: 'Expert Plumbing Services',
+        experience: '8+ years',
+        rating: 4.7,
+        reviewCount: 320,
+        location: 'Himachal Pradesh',
+        verified: true
+      },
+      longDescription: 'Get expert plumbing solutions for all your pipe-related issues. Our certified plumbers provide comprehensive inspection, leak detection, pipe repair, and preventive maintenance services. We use high-quality materials and modern tools to ensure long-lasting solutions with a satisfaction guarantee.',
+      images: [
+        'https://images.unsplash.com/photo-1621905251918-48416bd8575a?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?w=600&h=400&fit=crop'
+      ],
+      discount: 25,
+      features: [
+        'Complete pipe inspection',
+        'Leak detection and repair',
+        'Pipe replacement if needed',
+        'Pressure testing',
+        'Water quality check',
+        'Preventive maintenance tips'
+      ],
       includes: [
-        'Ashram accommodation',
-        'Ayurvedic treatments',
-        'Yoga and meditation sessions',
-        'Organic vegetarian meals',
-        'Ganges aarti experience',
-        'Guide services'
+        'Professional inspection',
+        'Quality repair materials',
+        'Modern plumbing tools',
+        '30-day service warranty',
+        'Emergency support'
+      ],
+      hasAddons: true,
+      addons: [
+        {
+          id: 'drain-cleaning',
+          name: 'Drain Cleaning',
+          description: 'Complete drain cleaning and unclogging service',
+          price: 199,
+          duration: '30 min',
+          popular: true
+        },
+        {
+          id: 'water-filter',
+          name: 'Water Filter Installation',
+          description: 'Install or replace water purification filter',
+          price: 499,
+          duration: '45 min'
+        }
+      ]
+    },
+    {
+      id: 3,
+      name: 'Electrical Wiring',
+      category: 'electrical',
+      price: 599,
+      originalPrice: 799,
+      rating: 4.7,
+      reviewCount: 234,
+      duration: '90 min',
+      location: 'Himachal Pradesh',
+      provider: {
+        name: 'Power Solutions',
+        experience: '10+ years',
+        rating: 4.8,
+        reviewCount: 580,
+        location: 'Himachal Pradesh',
+        verified: true
+      },
+      longDescription: 'Professional electrical wiring services for residential and commercial properties. Our licensed electricians handle new installations, rewiring, circuit repairs, and comprehensive safety inspections. We ensure all work meets safety standards and provide detailed documentation for your peace of mind.',
+      images: [
+        'https://images.unsplash.com/photo-1621905252507-b35492cc74b4?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=600&h=400&fit=crop'
+      ],
+      discount: 25,
+      features: [
+        'Complete wiring inspection',
+        'Circuit breaker installation',
+        'Safety compliance check',
+        'Wire quality assessment',
+        'Load calculation',
+        'Electrical panel upgrade'
+      ],
+      includes: [
+        'Licensed electrician',
+        'Quality electrical materials',
+        'Professional testing equipment',
+        'Safety certification',
+        '60-day service warranty'
+      ],
+      hasAddons: true,
+      addons: [
+        {
+          id: 'switch-replacement',
+          name: 'Switch & Socket Replacement',
+          description: 'Replace old switches and sockets with modern ones',
+          price: 299,
+          duration: '30 min',
+          popular: true
+        },
+        {
+          id: 'light-installation',
+          name: 'Light Fixture Installation',
+          description: 'Install ceiling lights, chandeliers, or wall lights',
+          price: 399,
+          duration: '45 min'
+        }
+      ]
+    },
+    {
+      id: 4,
+      name: 'Home Deep Cleaning',
+      category: 'cleaning',
+      price: 899,
+      originalPrice: 1199,
+      rating: 4.9,
+      reviewCount: 312,
+      duration: '3 hours',
+      location: 'Himachal Pradesh',
+      provider: {
+        name: 'CleanPro Services',
+        experience: '6+ years',
+        rating: 4.9,
+        reviewCount: 720,
+        location: 'Himachal Pradesh',
+        verified: true
+      },
+      longDescription: 'Transform your home with our comprehensive deep cleaning service. Our professional team uses eco-friendly, non-toxic products to clean every corner of your home. From kitchen degreasing to bathroom sanitization, floor polishing to window cleaning, we ensure your home is spotless and healthy.',
+      images: [
+        'https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1563453392212-326f5e854473?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1527515637462-cff94eecc1ac?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1628177142898-93e36e4e3a50?w=600&h=400&fit=crop'
+      ],
+      discount: 25,
+      features: [
+        'Kitchen deep cleaning',
+        'Bathroom sanitization',
+        'Floor scrubbing and polishing',
+        'Window and glass cleaning',
+        'Furniture dusting',
+        'Appliance cleaning'
+      ],
+      includes: [
+        'Eco-friendly cleaning products',
+        'Professional cleaning equipment',
+        'Trained cleaning staff',
+        'Quality assurance check',
+        'Satisfaction guarantee'
+      ],
+      hasAddons: true,
+      addons: [
+        {
+          id: 'balcony-cleaning',
+          name: 'Balcony Deep Cleaning',
+          description: 'Complete balcony cleaning including walls and railings',
+          price: 299,
+          duration: '45 min',
+          popular: true
+        },
+        {
+          id: 'sofa-cleaning',
+          name: 'Sofa & Upholstery Cleaning',
+          description: 'Deep cleaning of sofas, chairs, and upholstered furniture',
+          price: 599,
+          duration: '60 min'
+        }
+      ]
+    },
+    {
+      id: 5,
+      name: 'Hair Cut & Styling',
+      category: 'beauty',
+      price: 499,
+      originalPrice: 699,
+      rating: 4.6,
+      reviewCount: 98,
+      duration: '45 min',
+      location: 'Himachal Pradesh',
+      provider: {
+        name: 'Style Studio At Home',
+        experience: '7+ years',
+        rating: 4.7,
+        reviewCount: 380,
+        location: 'Himachal Pradesh',
+        verified: true
+      },
+      longDescription: 'Get a fresh, stylish haircut in the comfort of your home. Our professional stylists bring salon-quality service to your doorstep with precision cutting techniques, trendy styles, and personalized consultations. We use premium hair care products and sanitized tools for a safe and luxurious experience.',
+      images: [
+        'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1522337660859-02fbefca4702?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1562322140-8baeececf3df?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1595476108010-b4d1f102b1b1?w=600&h=400&fit=crop'
+      ],
+      discount: 29,
+      features: [
+        'Personalized style consultation',
+        'Precision hair cutting',
+        'Trendy styling options',
+        'Hair wash and conditioning',
+        'Blow dry and finish',
+        'Styling product application'
+      ],
+      includes: [
+        'Professional hair stylist',
+        'Premium hair care products',
+        'Sanitized cutting tools',
+        'Style recommendation guide',
+        'Hair care tips'
+      ],
+      hasAddons: true,
+      addons: [
+        {
+          id: 'hair-color',
+          name: 'Hair Coloring',
+          description: 'Professional hair coloring with quality products',
+          price: 799,
+          duration: '90 min',
+          popular: true
+        },
+        {
+          id: 'hair-treatment',
+          name: 'Hair Spa Treatment',
+          description: 'Deep conditioning and nourishing hair treatment',
+          price: 599,
+          duration: '60 min'
+        }
+      ]
+    },
+    {
+      id: 6,
+      name: 'Furniture Assembly',
+      category: 'carpentry',
+      price: 399,
+      originalPrice: 599,
+      rating: 4.8,
+      reviewCount: 145,
+      duration: '60 min',
+      location: 'Himachal Pradesh',
+      provider: {
+        name: 'Master Carpentry',
+        experience: '12+ years',
+        rating: 4.8,
+        reviewCount: 490,
+        location: 'Himachal Pradesh',
+        verified: true
+      },
+      longDescription: 'Professional furniture assembly service for all types of furniture including beds, wardrobes, tables, chairs, and shelving units. Our skilled carpenters handle complex assemblies with precision, ensuring stability and longevity. We bring all necessary tools and clean up after completion.',
+      images: [
+        'https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1615873968403-89e068629265?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1618220179428-22790b461013?w=600&h=400&fit=crop'
+      ],
+      discount: 33,
+      features: [
+        'Expert furniture assembly',
+        'Tool and equipment included',
+        'Stability and safety check',
+        'Precise alignment',
+        'Hardware organization',
+        'Post-assembly cleanup'
+      ],
+      includes: [
+        'Experienced carpenter',
+        'Complete tool kit',
+        'Assembly instructions review',
+        'Quality assurance',
+        'Damage protection'
+      ],
+      hasAddons: true,
+      addons: [
+        {
+          id: 'wall-mounting',
+          name: 'Wall Mounting',
+          description: 'Mount furniture or shelves securely on walls',
+          price: 299,
+          duration: '30 min',
+          popular: true
+        },
+        {
+          id: 'furniture-repair',
+          name: 'Minor Furniture Repair',
+          description: 'Fix loose joints, hinges, or minor damages',
+          price: 399,
+          duration: '45 min'
+        }
+      ]
+    },
+    {
+      id: 7,
+      name: 'Wall Painting',
+      category: 'painting',
+      price: 1299,
+      originalPrice: 1599,
+      rating: 4.7,
+      reviewCount: 76,
+      duration: '4 hours',
+      location: 'Himachal Pradesh',
+      provider: {
+        name: 'Perfect Paint Services',
+        experience: '9+ years',
+        rating: 4.7,
+        reviewCount: 340,
+        location: 'Himachal Pradesh',
+        verified: true
+      },
+      longDescription: 'Transform your space with our professional wall painting service. Our experienced painters provide meticulous surface preparation, premium paint application, and clean finishing. We use high-quality, low-VOC paints in your choice of colors and finishes for a beautiful, long-lasting result.',
+      images: [
+        'https://images.unsplash.com/photo-1562259949-e8e7689d7828?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1589939705384-5185137a7f0f?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1513694203232-719a280e022f?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1604709177225-055f99402ea3?w=600&h=400&fit=crop'
+      ],
+      discount: 19,
+      features: [
+        'Surface preparation and cleaning',
+        'Crack filling and smoothing',
+        'Primer application',
+        'Premium paint application',
+        'Multiple coats for coverage',
+        'Clean and smooth finish'
+      ],
+      includes: [
+        'Professional painter',
+        'Premium quality paints',
+        'Painting tools and equipment',
+        'Surface protection',
+        'Post-painting cleanup'
+      ],
+      hasAddons: true,
+      addons: [
+        {
+          id: 'texture-painting',
+          name: 'Texture Painting',
+          description: 'Add decorative texture patterns to walls',
+          price: 599,
+          duration: '90 min',
+          popular: true
+        },
+        {
+          id: 'ceiling-painting',
+          name: 'Ceiling Painting',
+          description: 'Professional ceiling painting service',
+          price: 799,
+          duration: '120 min'
+        }
+      ]
+    },
+    {
+      id: 8,
+      name: 'Manicure & Pedicure',
+      category: 'beauty',
+      price: 599,
+      originalPrice: 799,
+      rating: 4.8,
+      reviewCount: 203,
+      duration: '75 min',
+      location: 'Himachal Pradesh',
+      provider: {
+        name: 'Nail Studio At Home',
+        experience: '5+ years',
+        rating: 4.8,
+        reviewCount: 520,
+        location: 'Himachal Pradesh',
+        verified: true
+      },
+      longDescription: 'Pamper yourself with our comprehensive manicure and pedicure service at home. Our nail technicians provide professional nail care including shaping, cuticle care, exfoliation, massage, and polish application. Choose from regular or gel polish for long-lasting, beautiful nails.',
+      images: [
+        'https://images.unsplash.com/photo-1604654894610-df63bc536371?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1610992015732-2449b76344bc?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1519014816548-bf5fe059798b?w=600&h=400&fit=crop',
+        'https://images.unsplash.com/photo-1487412912498-0447578fcca8?w=600&h=400&fit=crop'
+      ],
+      discount: 25,
+      features: [
+        'Nail shaping and filing',
+        'Cuticle care and treatment',
+        'Hand and foot exfoliation',
+        'Relaxing massage',
+        'Polish application',
+        'Nail art options available'
+      ],
+      includes: [
+        'Professional nail technician',
+        'Quality nail care products',
+        'Sanitized tools',
+        'Wide range of polish colors',
+        'Nail care advice'
+      ],
+      hasAddons: true,
+      addons: [
+        {
+          id: 'gel-polish',
+          name: 'Gel Polish Upgrade',
+          description: 'Long-lasting gel polish instead of regular polish',
+          price: 399,
+          duration: '15 min',
+          popular: true
+        },
+        {
+          id: 'nail-art',
+          name: 'Custom Nail Art',
+          description: 'Creative nail art design on all fingers',
+          price: 499,
+          duration: '30 min'
+        }
       ]
     }
   ];
 
-  const reviews = [
-    {
-      id: 1,
-      name: 'Priya Sharma',
-      rating: 5,
-      date: '2024-01-15',
-      comment: 'Absolutely amazing service! Sarah is so professional and my skin has never looked better.',
-      helpful: 12,
-      verified: true
-    },
-    {
-      id: 2,
-      name: 'Anjali Gupta',
-      rating: 5,
-      date: '2024-01-10',
-      comment: 'The hydration facial was incredible. Worth every penny! Will definitely book again.',
-      helpful: 8,
-      verified: true
-    },
-    {
-      id: 3,
-      name: 'Meera Singh',
-      rating: 4,
-      date: '2024-01-05',
-      comment: 'Great service and very relaxing. The organic products made my skin glow.',
-      helpful: 5,
-      verified: false
-    }
-  ];
+  // Find the service by ID or default to first service
+  const serviceData = useMemo(() => {
+    const numId = parseInt(id || '1');
+    return allServicesData.find(s => s.id === numId) || allServicesData[0];
+  }, [id]);
 
-  const [currentImageIndex, setCurrentImageIndex] = useState(0);
+  const service: Service = {
+    id: serviceData.id.toString(),
+    name: serviceData.name,
+    category: serviceData.category,
+    price: serviceData.price,
+    originalPrice: serviceData.originalPrice,
+    rating: serviceData.rating,
+    reviewCount: serviceData.reviewCount,
+    duration: serviceData.duration,
+    location: serviceData.location,
+    provider: serviceData.provider,
+    longDescription: serviceData.longDescription,
+    images: serviceData.images,
+    discount: serviceData.discount,
+    features: serviceData.features,
+    includes: serviceData.includes,
+    hasAddons: serviceData.hasAddons
+  };
+
+  const addons: ServiceAddon[] = serviceData.addons;
 
   const handleAddonToggle = (addonId: string) => {
     setSelectedAddons(prev => 
@@ -201,102 +615,150 @@ export default function ServiceDetailPage() {
 
   const calculateTotal = () => {
     let total = service.price * quantity;
-    
     selectedAddons.forEach(addonId => {
       const addon = addons.find(a => a.id === addonId);
       if (addon) total += addon.price * quantity;
     });
-
-    if (selectedPackage) {
-      const pkg = travelPackages.find(p => p.id === selectedPackage);
-      if (pkg) total += pkg.basePrice;
-    }
-
     return total;
   };
 
   const calculateDuration = () => {
-    let totalMinutes = parseInt(service.duration.split(' ')[0]);
-    
+    let totalMinutes = parseInt(service.duration);
     selectedAddons.forEach(addonId => {
       const addon = addons.find(a => a.id === addonId);
       if (addon?.duration) {
-        totalMinutes += parseInt(addon.duration.split(' ')[0]);
+        totalMinutes += parseInt(addon.duration);
       }
     });
-
     return `${totalMinutes} min`;
+  };
+
+  const [showValidationToast, setShowValidationToast] = useState(false);
+
+  const handleBooking = (type: 'book' | 'cart') => {
+    // Validate required fields
+    if (!selectedDate || !selectedTime) {
+      setToastType('error');
+      setToastMessage('Please select both date and time for your appointment');
+      setShowToast(true);
+      setTimeout(() => setShowToast(false), 3000);
+      return;
+    }
+
+    if (!user) {
+      // Save booking details
+      const bookingDetails: BookingDetails = {
+        serviceId: id!,
+        quantity,
+        selectedDate,
+        selectedTime,
+        selectedAddons,
+        totalAmount: calculateTotal()
+      };
+      sessionStorage.setItem('pendingBooking', JSON.stringify(bookingDetails));
+      
+      // Redirect to login with return path
+      const returnPath = location.pathname;
+      navigate('/login', { state: { returnPath } });
+      return;
+    }
+
+    // Handle authenticated booking
+    const selectedAddonItems = selectedAddons
+      .map(id => addons.find(a => a.id === id))
+      .filter((addon): addon is ServiceAddon => addon !== undefined);
+
+    const cartItem = {
+      id: service.id,
+      name: service.name,
+      price: service.price,
+      originalPrice: service.originalPrice,
+      image: service.images[0],
+      quantity,
+      date: selectedDate,
+      time: selectedTime,
+      duration: calculateDuration(),
+      provider: service.provider.name,
+      addons: selectedAddonItems.map(addon => ({
+        id: addon.id,
+        name: addon.name,
+        price: addon.price,
+        duration: addon.duration
+      }))
+    };
+
+    if (type === 'cart') {
+      // Add to cart using context
+      addToCart(cartItem);
+      
+      // Redirect to cart page
+      navigate('/cart');
+    } else {
+      // Proceed to checkout
+      localStorage.setItem('checkoutItem', JSON.stringify(cartItem));
+      navigate('/checkout');
+    }
+  };
+
+  const handleProviderContact = () => {
+    setToastType('error');
+    setToastMessage('Service is not available now! Starting Soon');
+    setShowToast(true);
+    
+    setTimeout(() => {
+      setShowToast(false);
+    }, 3000);
   };
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Breadcrumb */}
-      <div className="bg-white border-b">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex items-center space-x-2 text-sm text-gray-500">
-            <Link to="/" className="hover:text-primary-600">Home</Link>
-            <span>/</span>
-            <Link to="/services" className="hover:text-primary-600">Services</Link>
-            <span>/</span>
-            <span className="text-gray-900">{service.name}</span>
+      {/* Toast Notification */}
+      {showToast && (
+        <motion.div
+          initial={{ opacity: 0, y: 50 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 50 }}
+          className="fixed bottom-4 right-4 z-50"
+        >
+          <div className={`flex items-center space-x-2 px-4 py-3 rounded-lg shadow-lg ${
+            toastType === 'error' 
+              ? 'bg-red-50 border-2 border-red-200' 
+              : 'bg-green-50'
+          }`}>
+            {toastType === 'error' ? (
+              <AlertCircle className="h-5 w-5 text-red-500" />
+            ) : (
+              <CheckCircle className="h-5 w-5 text-green-500" />
+            )}
+            <span className={`font-medium ${
+              toastType === 'error' ? 'text-red-800' : 'text-green-800'
+            }`}>{toastMessage}</span>
           </div>
+        </motion.div>
+      )}
+
+      <div className="max-w-7xl mx-auto px-4 py-8">
+        <div className="mb-6">
+          <button
+            onClick={() => navigate(-1)}
+            className="flex items-center text-gray-600 hover:text-gray-900"
+          >
+            <ArrowLeft className="h-4 w-4 mr-1" />
+            Back to Services
+          </button>
         </div>
-      </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="flex flex-col lg:flex-row gap-8">
-          
-          {/* Left Column - Service Details */}
-          <div className="flex-1">
-            {/* Back Button */}
-            <Link 
-              to="/services"
-              className="inline-flex items-center space-x-2 text-gray-600 hover:text-primary-600 mb-6"
-            >
-              <ArrowLeft className="h-5 w-5" />
-              <span>Back to Services</span>
-            </Link>
-
-            {/* Image Gallery */}
-            <div className="mb-8">
-              <div className="relative">
-                <img
-                  src={service.images[currentImageIndex]}
-                  alt={service.name}
-                  className="w-full h-96 object-cover rounded-2xl"
-                />
-                <div className="absolute top-4 right-4 flex space-x-2">
-                  <button className="p-2 bg-white/90 backdrop-blur-sm rounded-full hover:bg-white transition-colors">
-                    <Heart className="h-5 w-5" />
-                  </button>
-                  <button className="p-2 bg-white/90 backdrop-blur-sm rounded-full hover:bg-white transition-colors">
-                    <Share2 className="h-5 w-5" />
-                  </button>
-                </div>
-                {service.popular && (
-                  <div className="absolute top-4 left-4 bg-yellow-400 text-gray-900 px-3 py-1 rounded-full text-sm font-semibold">
-                    Popular Choice
-                  </div>
-                )}
-              </div>
-              
-              {/* Thumbnail Gallery */}
-              <div className="flex space-x-4 mt-4 overflow-x-auto">
-                {service.images.map((image, index) => (
-                  <button
-                    key={index}
-                    onClick={() => setCurrentImageIndex(index)}
-                    className={`flex-shrink-0 w-20 h-20 rounded-lg overflow-hidden border-2 transition-colors ${
-                      currentImageIndex === index ? 'border-primary-500' : 'border-gray-200'
-                    }`}
-                  >
-                    <img src={image} alt="" className="w-full h-full object-cover" />
-                  </button>
-                ))}
-              </div>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          {/* Left Column */}
+          <div className="lg:col-span-2">
+            <div className="bg-white rounded-2xl shadow-sm overflow-hidden mb-8">
+              <img
+                src={service.images[0]}
+                alt={service.name}
+                className="w-full h-96 object-cover"
+              />
             </div>
 
-            {/* Service Information */}
             <div className="bg-white rounded-2xl shadow-sm p-8 mb-8">
               <div className="flex justify-between items-start mb-6">
                 <div>
@@ -328,13 +790,11 @@ export default function ServiceDetailPage() {
                 </div>
               </div>
 
-              {/* Tabs */}
               <div className="border-b border-gray-200 mb-6">
                 <nav className="-mb-px flex space-x-8">
                   {[
                     { id: 'overview', name: 'Overview' },
-                    { id: 'details', name: 'What\'s Included' },
-                    { id: 'reviews', name: 'Reviews' }
+                    { id: 'details', name: 'What\'s Included' }
                   ].map(tab => (
                     <button
                       key={tab.id}
@@ -351,7 +811,6 @@ export default function ServiceDetailPage() {
                 </nav>
               </div>
 
-              {/* Tab Content */}
               {activeTab === 'overview' && (
                 <div className="space-y-6">
                   <p className="text-gray-700 leading-relaxed">{service.longDescription}</p>
@@ -371,7 +830,7 @@ export default function ServiceDetailPage() {
                   <div className="flex items-center space-x-6 pt-4 border-t">
                     <div className="flex items-center space-x-2">
                       <Shield className="h-5 w-5 text-blue-500" />
-                      <span className="text-sm text-gray-600">Satisfaction Guaranteed</span>
+                      <span className="text-sm text-gray-600">100% Satisfaction Guaranteed</span>
                     </div>
                     <div className="flex items-center space-x-2">
                       <Award className="h-5 w-5 text-purple-500" />
@@ -398,50 +857,10 @@ export default function ServiceDetailPage() {
                   </div>
                 </div>
               )}
-
-              {activeTab === 'reviews' && (
-                <div className="space-y-6">
-                  {reviews.map(review => (
-                    <div key={review.id} className="border-b border-gray-200 pb-6 last:border-0">
-                      <div className="flex justify-between items-start mb-3">
-                        <div>
-                          <div className="flex items-center space-x-2 mb-1">
-                            <span className="font-semibold text-gray-900">{review.name}</span>
-                            {review.verified && (
-                              <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded-full">
-                                Verified
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center space-x-1">
-                            {[...Array(5)].map((_, i) => (
-                              <Star
-                                key={i}
-                                className={`h-4 w-4 ${
-                                  i < review.rating ? 'text-yellow-400 fill-current' : 'text-gray-300'
-                                }`}
-                              />
-                            ))}
-                            <span className="text-sm text-gray-500 ml-2">{review.date}</span>
-                          </div>
-                        </div>
-                      </div>
-                      <p className="text-gray-700 mb-3">{review.comment}</p>
-                      <div className="flex items-center space-x-4 text-sm text-gray-500">
-                        <button className="hover:text-primary-600">
-                          👍 Helpful ({review.helpful})
-                        </button>
-                        <button className="hover:text-primary-600">Reply</button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
 
-            {/* Add-ons Section */}
             {service.hasAddons && (
-              <div className="bg-white rounded-2xl shadow-sm p-8 mb-8">
+              <div className="bg-white rounded-2xl shadow-sm p-8">
                 <div className="flex items-center space-x-2 mb-6">
                   <Package className="h-6 w-6 text-primary-600" />
                   <h2 className="text-2xl font-bold text-gray-900">Available Add-ons</h2>
@@ -494,191 +913,79 @@ export default function ServiceDetailPage() {
                 </div>
               </div>
             )}
-
-            {/* Travel Packages */}
-            {service.hasTravelPackages && (
-              <div className="bg-white rounded-2xl shadow-sm p-8 mb-8">
-                <div className="flex items-center space-x-2 mb-6">
-                  <Plane className="h-6 w-6 text-primary-600" />
-                  <h2 className="text-2xl font-bold text-gray-900">Travel Packages</h2>
-                </div>
-                
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  {travelPackages.map(pkg => (
-                    <div
-                      key={pkg.id}
-                      className={`border rounded-xl p-6 cursor-pointer transition-colors ${
-                        selectedPackage === pkg.id
-                          ? 'border-primary-500 bg-primary-50'
-                          : 'border-gray-200 hover:border-primary-300'
-                      }`}
-                      onClick={() => setSelectedPackage(selectedPackage === pkg.id ? null : pkg.id)}
-                    >
-                      <div className="flex justify-between items-start mb-4">
-                        <div>
-                          <div className="flex items-center space-x-2 mb-2">
-                            <h3 className="text-xl font-bold text-gray-900">{pkg.name}</h3>
-                            {pkg.popular && (
-                              <span className="text-xs bg-yellow-100 text-yellow-800 px-2 py-1 rounded-full">
-                                Most Popular
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-gray-600 mb-3">{pkg.description}</p>
-                          <div className="flex items-center space-x-4 mb-4">
-                            <span className="text-2xl font-bold text-primary-600">₹{pkg.basePrice}</span>
-                            <span className="text-gray-500">{pkg.duration}</span>
-                          </div>
-                        </div>
-                        <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${
-                          selectedPackage === pkg.id
-                            ? 'border-primary-500 bg-primary-500'
-                            : 'border-gray-300'
-                        }`}>
-                          {selectedPackage === pkg.id && (
-                            <CheckCircle className="h-4 w-4 text-white" />
-                          )}
-                        </div>
-                      </div>
-                      
-                      <div>
-                        <h4 className="font-semibold text-gray-900 mb-2">Package Includes:</h4>
-                        <ul className="space-y-1">
-                          {pkg.includes.map((item, index) => (
-                            <li key={index} className="flex items-center space-x-2 text-sm text-gray-600">
-                              <CheckCircle className="h-3 w-3 text-green-500 flex-shrink-0" />
-                              <span>{item}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Custom Quote Request */}
-            {service.allowsCustomQuote && (
-              <div className="bg-white rounded-2xl shadow-sm p-8">
-                <div className="flex items-center justify-between mb-6">
-                  <div>
-                    <h2 className="text-2xl font-bold text-gray-900">Need Something Custom?</h2>
-                    <p className="text-gray-600 mt-1">Tell us what you need and get a personalized quote</p>
-                  </div>
-                  <button
-                    onClick={() => setShowQuoteForm(!showQuoteForm)}
-                    className="bg-primary-600 text-white px-6 py-2 rounded-lg hover:bg-primary-700 transition-colors"
-                  >
-                    {showQuoteForm ? 'Close Form' : 'Request Quote'}
-                  </button>
-                </div>
-
-                {showQuoteForm && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    className="space-y-6"
-                  >
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                          Your Budget Range (Optional)
-                        </label>
-                        <input
-                          type="text"
-                          value={quoteAmount}
-                          onChange={(e) => setQuoteAmount(e.target.value)}
-                          placeholder="e.g., ₹5000 - ₹10000"
-                          className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                          Preferred Date
-                        </label>
-                        <input
-                          type="date"
-                          value={selectedDate}
-                          onChange={(e) => setSelectedDate(e.target.value)}
-                          className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                        />
-                      </div>
-                    </div>
-                    
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Describe Your Requirements
-                      </label>
-                      <textarea
-                        value={customRequest}
-                        onChange={(e) => setCustomRequest(e.target.value)}
-                        rows={4}
-                        placeholder="Please describe what you're looking for, any special requirements, location preferences, etc."
-                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                      />
-                    </div>
-
-                    <button className="bg-primary-600 text-white px-8 py-3 rounded-lg hover:bg-primary-700 transition-colors font-semibold">
-                      Submit Quote Request
-                    </button>
-                  </motion.div>
-                )}
-              </div>
-            )}
           </div>
 
-          {/* Right Column - Booking Sidebar */}
-          <div className="lg:w-96">
-            <div className="sticky top-8 space-y-6">
-              {/* Booking Card */}
-              <div className="bg-white rounded-2xl shadow-lg p-6">
-                <h3 className="text-xl font-bold text-gray-900 mb-6">Book This Service</h3>
-                
-                {/* Quantity Selection */}
+          {/* Right Column */}
+          <div className="lg:col-span-1">
+            <div className="bg-white rounded-2xl shadow-sm p-8 sticky top-8">
+              <h2 className="text-2xl font-bold text-gray-900 mb-6">Book This Service</h2>
+              
+              {!user ? (
+                <div className="text-center py-6">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-3">Please Login First</h3>
+                  <p className="text-gray-600 mb-4">You need to be logged in to book this service</p>
+                  <Link
+                    to="/login"
+                    state={{ returnPath: location.pathname }}
+                    className="inline-block bg-primary-600 text-white px-6 py-2 rounded-lg hover:bg-primary-700 transition-colors"
+                  >
+                    Login / Sign Up
+                  </Link>
+                </div>
+              ) : (
+                <>
+                {/* Number of People */}
                 <div className="mb-6">
-                  <label className="block text-sm font-medium text-gray-700 mb-3">
+                  <label className="block text-base font-semibold text-primary-700 mb-3">
                     Number of People
                   </label>
-                  <div className="flex items-center space-x-4">
-                    <button
-                      onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                      className="p-2 border border-gray-300 rounded-lg hover:border-primary-300"
-                    >
-                      <Minus className="h-4 w-4" />
-                    </button>
-                    <span className="text-lg font-semibold px-4">{quantity}</span>
-                    <button
-                      onClick={() => setQuantity(quantity + 1)}
-                      className="p-2 border border-gray-300 rounded-lg hover:border-primary-300"
-                    >
-                      <Plus className="h-4 w-4" />
-                    </button>
-                  </div>
+                <div className="flex items-center space-x-4">
+                  <button
+                    onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                    className="p-2 border border-gray-300 rounded-lg hover:border-primary-300"
+                  >
+                    <Minus className="h-4 w-4" />
+                  </button>
+                  <span className="text-lg font-semibold px-4">{quantity}</span>
+                  <button
+                    onClick={() => setQuantity(quantity + 1)}
+                    className="p-2 border border-gray-300 rounded-lg hover:border-primary-300"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
                 </div>
+              </div>
 
-                {/* Date Selection */}
-                <div className="mb-6">
-                  <label className="block text-sm font-medium text-gray-700 mb-3">
-                    Select Date
-                  </label>
+              {/* Date Selection */}
+              <div className="mb-6">
+                <label className="block text-base font-semibold text-primary-700 mb-3">
+                  Select Date
+                </label>
+                <div className="relative">
                   <input
                     type="date"
                     value={selectedDate}
                     onChange={(e) => setSelectedDate(e.target.value)}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                    min={new Date().toISOString().split('T')[0]}
+                    placeholder="mm / dd / yyyy"
+                    className="w-full px-4 py-3 border-2 border-primary-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-gray-800 bg-white appearance-none cursor-pointer"
+                    style={{
+                      colorScheme: 'light'
+                    }}
                   />
                 </div>
+              </div>
 
-                {/* Time Selection */}
-                <div className="mb-6">
-                  <label className="block text-sm font-medium text-gray-700 mb-3">
-                    Select Time
-                  </label>
+              {/* Time Selection */}
+              <div className="mb-6">
+                <label className="block text-base font-semibold text-primary-700 mb-3">
+                  Select Time
+                </label>
+                <div className="relative">
                   <select
                     value={selectedTime}
                     onChange={(e) => setSelectedTime(e.target.value)}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                    className="w-full px-4 py-3 border-2 border-primary-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-gray-800 bg-white appearance-none cursor-pointer"
                   >
                     <option value="">Choose a time</option>
                     <option value="09:00">9:00 AM</option>
@@ -688,95 +995,79 @@ export default function ServiceDetailPage() {
                     <option value="15:00">3:00 PM</option>
                     <option value="16:00">4:00 PM</option>
                   </select>
+                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-700">
+                    <svg className="fill-current h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
+                      <path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" />
+                    </svg>
+                  </div>
                 </div>
+              </div>
+              </>
+              )}
 
-                {/* Price Breakdown */}
-                <div className="border-t pt-4 mb-6">
-                  <div className="space-y-2 text-sm">
-                    <div className="flex justify-between">
-                      <span>Service ({quantity}x)</span>
-                      <span>₹{service.price * quantity}</span>
-                    </div>
-                    
-                    {selectedAddons.map(addonId => {
-                      const addon = addons.find(a => a.id === addonId);
-                      return addon ? (
-                        <div key={addonId} className="flex justify-between text-gray-600">
-                          <span>{addon.name} ({quantity}x)</span>
-                          <span>₹{addon.price * quantity}</span>
-                        </div>
-                      ) : null;
-                    })}
-
-                    {selectedPackage && (
-                      <div className="flex justify-between text-gray-600">
-                        <span>{travelPackages.find(p => p.id === selectedPackage)?.name}</span>
-                        <span>₹{travelPackages.find(p => p.id === selectedPackage)?.basePrice}</span>
-                      </div>
-                    )}
+              {user && (
+              <>
+              {/* Price Breakdown */}
+              <div className="border-t pt-4 mb-6">
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span>Service ({quantity}x)</span>
+                    <span>₹{service.price * quantity}</span>
                   </div>
                   
-                  <div className="border-t mt-4 pt-4">
-                    <div className="flex justify-between items-center">
-                      <span className="text-lg font-bold">Total</span>
-                      <span className="text-2xl font-bold text-primary-600">₹{calculateTotal()}</span>
-                    </div>
-                    <div className="text-sm text-gray-500 mt-1">
-                      Duration: {calculateDuration()}
-                    </div>
+                  {selectedAddons.map(addonId => {
+                    const addon = addons.find(a => a.id === addonId);
+                    return addon ? (
+                      <div key={addonId} className="flex justify-between text-gray-600">
+                        <span>{addon.name} ({quantity}x)</span>
+                        <span>₹{addon.price * quantity}</span>
+                      </div>
+                    ) : null;
+                  })}
+                </div>
+                
+                <div className="border-t mt-4 pt-4">
+                  <div className="flex justify-between items-center">
+                    <span className="text-lg font-bold">Total</span>
+                    <span className="text-2xl font-bold text-primary-600">₹{calculateTotal()}</span>
                   </div>
-                </div>
-
-                {/* Booking Actions */}
-                <div className="space-y-3">
-                  <button className="w-full bg-primary-600 text-white py-3 rounded-lg hover:bg-primary-700 transition-colors font-semibold">
-                    Book Now - ₹{calculateTotal()}
-                  </button>
-                  <button className="w-full border border-primary-600 text-primary-600 py-3 rounded-lg hover:bg-primary-50 transition-colors font-semibold">
-                    Add to Cart
-                  </button>
-                </div>
-
-                {/* Contact Options */}
-                <div className="mt-6 pt-6 border-t">
-                  <h4 className="font-semibold text-gray-900 mb-3">Need Help?</h4>
-                  <div className="space-y-2">
-                    <button className="w-full flex items-center space-x-3 p-3 border border-gray-200 rounded-lg hover:border-primary-300 transition-colors">
-                      <Phone className="h-5 w-5 text-gray-400" />
-                      <span className="text-sm">Call Provider</span>
-                    </button>
-                    <button className="w-full flex items-center space-x-3 p-3 border border-gray-200 rounded-lg hover:border-primary-300 transition-colors">
-                      <MessageSquare className="h-5 w-5 text-gray-400" />
-                      <span className="text-sm">Chat with Provider</span>
-                    </button>
+                  <div className="text-sm text-gray-500 mt-1">
+                    Duration: {calculateDuration()}
                   </div>
                 </div>
               </div>
 
-              {/* Provider Info */}
-              <div className="bg-white rounded-2xl shadow-sm p-6">
-                <h3 className="text-lg font-bold text-gray-900 mb-4">Service Provider</h3>
-                <div className="flex items-center space-x-4 mb-4">
-                  <div className="w-12 h-12 bg-primary-100 rounded-full flex items-center justify-center">
-                    <span className="text-primary-600 font-semibold">
-                      {service.provider.split(' ').map(n => n[0]).join('')}
-                    </span>
-                  </div>
-                  <div>
-                    <h4 className="font-semibold text-gray-900">{service.provider}</h4>
-                    <div className="flex items-center space-x-1 text-sm text-gray-500">
-                      <Star className="h-4 w-4 text-yellow-400 fill-current" />
-                      <span>{service.rating} • {service.reviewCount} reviews</span>
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center space-x-1 text-sm text-gray-500 mb-4">
-                  <MapPin className="h-4 w-4" />
-                  <span>{service.location}</span>
-                </div>
-                <button className="w-full border border-gray-300 py-2 rounded-lg hover:border-primary-300 transition-colors text-sm font-medium">
-                  View Provider Profile
+              {/* Booking Actions */}
+              <div className="space-y-3">
+                <button 
+                  onClick={() => handleBooking('cart')}
+                  className="w-full bg-primary-600 text-white py-3 rounded-lg hover:bg-primary-700 transition-colors font-semibold"
+                >
+                  Buy Now
                 </button>
+              </div>
+              </>
+              )}
+
+              {/* Contact Options */}
+              <div className="mt-6 pt-6 border-t">
+                <h4 className="font-semibold text-gray-900 mb-3">Need Help?</h4>
+                <div className="space-y-2">
+                  <button 
+                    onClick={handleProviderContact}
+                    className="w-full flex items-center space-x-3 p-3 border border-gray-200 rounded-lg hover:border-red-300 hover:bg-red-50 transition-colors"
+                  >
+                    <Phone className="h-5 w-5 text-gray-400" />
+                    <span className="text-sm">Call Provider</span>
+                  </button>
+                  <button 
+                    onClick={handleProviderContact}
+                    className="w-full flex items-center space-x-3 p-3 border border-gray-200 rounded-lg hover:border-red-300 hover:bg-red-50 transition-colors"
+                  >
+                    <MessageSquare className="h-5 w-5 text-gray-400" />
+                    <span className="text-sm">Chat with Provider</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>

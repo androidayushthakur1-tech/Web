@@ -413,39 +413,39 @@ function HowItWorks() {
 
 // E-commerce Style Service Marketplace
 function ServiceFinder() {
-  const [selectedFilter, setSelectedFilter] = useState('Beauty');
+  const [selectedFilter, setSelectedFilter] = useState('All');
   
   // Category mapping for filtering
   const categoryMap: Record<string, string[]> = {
-    'Beauty': ['Health & Beauty'],
+    'All': ['Beauty', 'Home Care', 'Repair'],
+    'Beauty': ['Beauty'],
     'Home Care': ['Home Care'],
-    'Repair': ['Home & Living'],
-    'Wellness': ['Travel & Tourism']
+    'Repair': ['Repair']
   };
 
   const allServiceCategories = [
-    // Beauty & Health Services (4 services)
+    // Beauty Services (3 services)
     {
-      id: 'facial-treatment',
-      name: 'Hydrating Facial Treatment',
-      category: 'Health & Beauty',
+      id: 1,
+      name: 'Hydration Facial',
+      category: 'Beauty',
       image: 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=300&h=200&fit=crop&crop=face',
-      brand: 'RAPSAPP Premium',
+      brand: 'RAPSAPP Beauty',
       model: 'Professional Beauty Care',
-      originalPrice: 1299,
-      currentPrice: 899,
-      discount: 31,
-      rating: 4.8,
-      reviewCount: 2847,
+      originalPrice: 999,
+      currentPrice: 799,
+      discount: 20,
+      rating: 4.9,
+      reviewCount: 156,
       availability: 'Available today',
       deliveryTime: '60 min',
       freeService: true,
-      warranty: '30-day satisfaction guarantee',
-      highlights: ['Certified Professionals', 'Premium Products', 'Home Service', 'Hygiene Maintained'],
+      warranty: 'Satisfaction guarantee',
+      highlights: ['Deep Cleansing', 'Organic Products', 'Skin Analysis', 'UV Protection'],
       variants: [
         { name: 'Basic Facial', price: 599, duration: '45 min' },
-        { name: 'Premium Facial', price: 899, duration: '60 min' },
-        { name: 'Luxury Spa Package', price: 1299, duration: '90 min' }
+        { name: 'Premium Facial', price: 799, duration: '60 min' },
+        { name: 'Luxury Package', price: 999, duration: '90 min' }
       ],
       seller: 'RAPSAPP Beauty',
       inStock: true,
@@ -453,100 +453,73 @@ function ServiceFinder() {
       bestseller: true
     },
     {
-      id: 'hair-styling',
+      id: 5,
       name: 'Hair Cut & Styling',
-      category: 'Health & Beauty',
+      category: 'Beauty',
       image: 'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=300&h=200&fit=crop',
-      brand: 'RAPSAPP Premium',
+      brand: 'RAPSAPP Style',
       model: 'Professional Hair Care',
       originalPrice: 699,
       currentPrice: 499,
       discount: 29,
       rating: 4.6,
-      reviewCount: 1245,
+      reviewCount: 98,
       availability: 'Available today',
       deliveryTime: '45 min',
       freeService: false,
-      warranty: 'Satisfaction guaranteed',
-      highlights: ['Expert Stylists', 'Quality Products', 'Latest Trends', 'Home Service'],
+      warranty: 'Style guarantee',
+      highlights: ['Precision Cutting', 'Trendy Styles', 'Premium Products', 'Home Service'],
       variants: [
         { name: 'Basic Cut', price: 399, duration: '30 min' },
         { name: 'Cut & Style', price: 499, duration: '45 min' },
-        { name: 'Premium Package', price: 699, duration: '75 min' }
+        { name: 'Premium Package', price: 699, duration: '60 min' }
       ],
-      seller: 'RAPSAPP Beauty',
+      seller: 'RAPSAPP Style',
       inStock: true,
       fastDelivery: true,
       bestseller: false
     },
     {
-      id: 'manicure-pedicure',
+      id: 8,
       name: 'Manicure & Pedicure',
-      category: 'Health & Beauty',
+      category: 'Beauty',
       image: 'https://images.unsplash.com/photo-1604654894610-df63bc536371?w=300&h=200&fit=crop',
-      brand: 'RAPSAPP Premium',
+      brand: 'RAPSAPP Nails',
       model: 'Nail Care Service',
       originalPrice: 799,
       currentPrice: 599,
       discount: 25,
       rating: 4.8,
-      reviewCount: 2103,
+      reviewCount: 203,
       availability: 'Available today',
       deliveryTime: '75 min',
       freeService: true,
       warranty: 'Chip-free guarantee',
-      highlights: ['Gel Polish', 'Nail Art', 'Sterilized Tools', 'Premium Brands'],
+      highlights: ['Nail Shaping', 'Cuticle Care', 'Polish Application', 'Relaxing Massage'],
       variants: [
         { name: 'Basic Mani-Pedi', price: 499, duration: '60 min' },
         { name: 'Premium Service', price: 599, duration: '75 min' },
         { name: 'Luxury Package', price: 799, duration: '90 min' }
       ],
-      seller: 'RAPSAPP Beauty',
+      seller: 'RAPSAPP Nails',
       inStock: true,
       fastDelivery: true,
       bestseller: true
     },
-    {
-      id: 'massage-therapy',
-      name: 'Relaxing Massage Therapy',
-      category: 'Health & Beauty',
-      image: 'https://images.unsplash.com/photo-1544161515-4ab6ce6db874?w=300&h=200&fit=crop',
-      brand: 'RAPSAPP Wellness',
-      model: 'Therapeutic Massage',
-      originalPrice: 1999,
-      currentPrice: 1399,
-      discount: 30,
-      rating: 4.9,
-      reviewCount: 1876,
-      availability: 'Available today',
-      deliveryTime: '90 min',
-      freeService: false,
-      warranty: 'Relaxation guaranteed',
-      highlights: ['Licensed Therapists', 'Aromatherapy', 'Stress Relief', 'Custom Oils'],
-      variants: [
-        { name: 'Swedish Massage', price: 1199, duration: '60 min' },
-        { name: 'Deep Tissue', price: 1399, duration: '75 min' },
-        { name: 'Full Body Spa', price: 1999, duration: '120 min' }
-      ],
-      seller: 'RAPSAPP Wellness',
-      inStock: true,
-      fastDelivery: false,
-      bestseller: false
-    },
 
-    // Home & Living Services (4 services)
+    // Home Care Services (3 services)
     {
-      id: 'plumbing-repair',
-      name: 'Plumbing Repair & Maintenance',
-      category: 'Home & Living',
+      id: 2,
+      name: 'Pipe Repair & Maintenance',
+      category: 'Home Care',
       image: 'https://images.unsplash.com/photo-1621905251918-48416bd8575a?w=300&h=200&fit=crop',
-      brand: 'RAPSAPP Pro',
+      brand: 'RAPSAPP Plumbing',
       model: 'Expert Plumbing Solutions', 
-      originalPrice: 999,
-      currentPrice: 649,
-      discount: 35,
-      rating: 4.7,
-      reviewCount: 3621,
+      originalPrice: 399,
+      currentPrice: 299,
+      discount: 25,
+      rating: 4.8,
+      reviewCount: 89,
       availability: 'Available now',
       deliveryTime: '45 min',
       freeService: false,
@@ -575,156 +548,129 @@ function ServiceFinder() {
       rating: 4.7,
       reviewCount: 2341,
       availability: 'Available now',
-      deliveryTime: '90 min',
-      freeService: false,
-      warranty: 'Safety guarantee included',
-      highlights: ['Licensed Electricians', 'Safety Inspection', 'Quality Wiring', 'Code Compliant'],
+      deliveryTime: '45 min',
+      freeService: true,
+      warranty: '30-day service warranty',
+      highlights: ['Leak Detection', 'Pipe Repair', 'Pressure Testing', 'Quality Materials'],
       variants: [
-        { name: 'Basic Wiring', price: 499, duration: '60 min' },
-        { name: 'Standard Service', price: 599, duration: '90 min' },
-        { name: 'Complete Installation', price: 799, duration: '120 min' }
+        { name: 'Basic Repair', price: 199, duration: '30 min' },
+        { name: 'Standard Service', price: 299, duration: '45 min' },
+        { name: 'Complete Maintenance', price: 399, duration: '60 min' }
       ],
-      seller: 'RAPSAPP Home Services',
+      seller: 'RAPSAPP Plumbing',
       inStock: true,
       fastDelivery: true,
+      bestseller: false
+    },
+    {
+      id: 4,
+      name: 'Home Deep Cleaning',
+      category: 'Home Care',
+      image: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=300&h=200&fit=crop',
+      brand: 'RAPSAPP Clean',
+      model: 'Professional Deep Clean',
+      originalPrice: 1199,
+      currentPrice: 899,
+      discount: 25,
+      rating: 4.9,
+      reviewCount: 312,
+      availability: 'Available today',
+      deliveryTime: '3 hours',
+      freeService: true,
+      warranty: 'Satisfaction guarantee',
+      highlights: ['Eco-Friendly', 'Deep Sanitization', 'Trained Staff', 'Equipment Provided'],
+      variants: [
+        { name: 'Basic Cleaning', price: 699, duration: '2 hours' },
+        { name: 'Deep Clean', price: 899, duration: '3 hours' },
+        { name: 'Premium Package', price: 1199, duration: '4 hours' }
+      ],
+      seller: 'RAPSAPP Clean',
+      inStock: true,
+      fastDelivery: false,
       bestseller: true
     },
     {
-      id: 'carpentry-work',
-      name: 'Furniture Assembly & Carpentry',
-      category: 'Home & Living',
+      id: 6,
+      name: 'Furniture Assembly',
+      category: 'Home Care',
       image: 'https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=300&h=200&fit=crop',
-      brand: 'RAPSAPP Pro',
+      brand: 'RAPSAPP Carpentry',
       model: 'Carpentry Services',
       originalPrice: 599,
       currentPrice: 399,
       discount: 33,
       rating: 4.8,
-      reviewCount: 1456,
+      reviewCount: 145,
       availability: 'Available today',
       deliveryTime: '60 min',
       freeService: true,
       warranty: 'Workmanship guarantee',
-      highlights: ['Expert Carpenters', 'Tool Included', 'Assembly Service', 'Custom Work'],
+      highlights: ['Expert Assembly', 'Tools Included', 'Stability Check', 'Custom Work'],
       variants: [
         { name: 'Basic Assembly', price: 299, duration: '45 min' },
         { name: 'Standard Service', price: 399, duration: '60 min' },
-        { name: 'Custom Work', price: 599, duration: '90 min' }
+        { name: 'Complex Assembly', price: 599, duration: '90 min' }
       ],
-      seller: 'RAPSAPP Home Services',
+      seller: 'RAPSAPP Carpentry',
       inStock: true,
       fastDelivery: true,
       bestseller: false
     },
+
+    // Repair Services (2 services)
     {
-      id: 'painting-service',
-      name: 'Wall Painting & Decoration',
-      category: 'Home & Living',
+      id: 3,
+      name: 'Electrical Wiring',
+      category: 'Repair',
+      image: 'https://images.unsplash.com/photo-1621905252507-b35492cc74b4?w=300&h=200&fit=crop',
+      brand: 'RAPSAPP Electric',
+      model: 'Professional Wiring',
+      originalPrice: 799,
+      currentPrice: 599,
+      discount: 25,
+      rating: 4.7,
+      reviewCount: 234,
+      availability: 'Available now',
+      deliveryTime: '90 min',
+      freeService: false,
+      warranty: '60-day service warranty',
+      highlights: ['Licensed Electricians', 'Safety Inspection', 'Code Compliant', 'Quality Materials'],
+      variants: [
+        { name: 'Basic Wiring', price: 499, duration: '60 min' },
+        { name: 'Standard Service', price: 599, duration: '90 min' },
+        { name: 'Complete Installation', price: 799, duration: '120 min' }
+      ],
+      seller: 'RAPSAPP Electric',
+      inStock: true,
+      fastDelivery: true,
+      bestseller: true
+    },
+    {
+      id: 7,
+      name: 'Wall Painting',
+      category: 'Repair',
       image: 'https://images.unsplash.com/photo-1562259949-e8e7689d7828?w=300&h=200&fit=crop',
-      brand: 'RAPSAPP Pro',
+      brand: 'RAPSAPP Paint',
       model: 'Professional Painting',
       originalPrice: 1599,
       currentPrice: 1299,
       discount: 19,
       rating: 4.7,
-      reviewCount: 876,
+      reviewCount: 76,
       availability: 'Available today',
       deliveryTime: '4 hours',
       freeService: false,
       warranty: 'Paint quality guarantee',
-      highlights: ['Premium Paints', 'Expert Painters', 'Clean Finish', 'Color Consultation'],
+      highlights: ['Premium Paints', 'Expert Painters', 'Clean Finish', 'Surface Prep'],
       variants: [
         { name: 'Single Wall', price: 999, duration: '2 hours' },
         { name: 'Room Painting', price: 1299, duration: '4 hours' },
         { name: 'Complete Home', price: 1599, duration: '8 hours' }
       ],
-      seller: 'RAPSAPP Home Services',
+      seller: 'RAPSAPP Paint',
       inStock: true,
       fastDelivery: false,
       bestseller: false
-    },
-
-    // Home Care Services (4 services)
-    {
-      id: 'deep-cleaning',
-      name: 'Deep Cleaning Services',
-      category: 'Home Care',
-      image: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=300&h=200&fit=crop',
-      brand: 'RAPSAPP EcoClean',
-      model: 'Professional Deep Clean',
-      originalPrice: 1599,
-      currentPrice: 1199,
-      discount: 25,
-      rating: 4.9,
-      reviewCount: 1934,
-      availability: 'Available today',
-      deliveryTime: '3 hours',
-      freeService: true,
-      warranty: 'Redo guarantee within 24 hours',
-      highlights: ['Eco-Friendly Products', 'Deep Sanitization', 'Trained Staff', 'Equipment Provided'],
-      variants: [
-        { name: 'Basic Cleaning', price: 799, duration: '2 hours' },
-        { name: 'Deep Clean', price: 1199, duration: '3 hours' },
-        { name: 'Premium Package', price: 1599, duration: '4 hours' }
-      ],
-      seller: 'RAPSAPP Cleaning Co.',
-      inStock: true,
-      fastDelivery: false,
-      bestseller: true
-    },
-    {
-      id: 'bathroom-cleaning',
-      name: 'Bathroom Deep Cleaning',
-      category: 'Home Care',
-      image: 'https://images.unsplash.com/photo-1563453392212-326f5e854473?w=300&h=200&fit=crop',
-      brand: 'RAPSAPP EcoClean',
-      model: 'Bathroom Specialist',
-      originalPrice: 899,
-      currentPrice: 599,
-      discount: 33,
-      rating: 4.8,
-      reviewCount: 1342,
-      availability: 'Available today',
-      deliveryTime: '90 min',
-      freeService: true,
-      warranty: 'Hygiene guarantee',
-      highlights: ['Anti-bacterial', 'Tile & Grout', 'Fixture Cleaning', 'Mold Removal'],
-      variants: [
-        { name: 'Basic Cleaning', price: 399, duration: '60 min' },
-        { name: 'Deep Clean', price: 599, duration: '90 min' },
-        { name: 'Premium Package', price: 899, duration: '120 min' }
-      ],
-      seller: 'RAPSAPP Cleaning Co.',
-      inStock: true,
-      fastDelivery: true,
-      bestseller: false
-    },
-    {
-      id: 'kitchen-cleaning',
-      name: 'Kitchen Deep Cleaning',
-      category: 'Home Care',
-      image: 'https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=300&h=200&fit=crop',
-      brand: 'RAPSAPP EcoClean',
-      model: 'Kitchen Specialist',
-      originalPrice: 1199,
-      currentPrice: 899,
-      discount: 25,
-      rating: 4.7,
-      reviewCount: 987,
-      availability: 'Available today',
-      deliveryTime: '2 hours',
-      freeService: false,
-      warranty: 'Grease-free guarantee',
-      highlights: ['Appliance Cleaning', 'Cabinet Interior', 'Grease Removal', 'Sanitization'],
-      variants: [
-        { name: 'Basic Kitchen', price: 699, duration: '90 min' },
-        { name: 'Deep Clean', price: 899, duration: '2 hours' },
-        { name: 'Premium Package', price: 1199, duration: '3 hours' }
-      ],
-      seller: 'RAPSAPP Cleaning Co.',
-      inStock: true,
-      fastDelivery: true,
-      bestseller: true
     },
     {
       id: 'carpet-cleaning',
@@ -749,116 +695,6 @@ function ServiceFinder() {
         { name: 'Full Home', price: 999, duration: '3 hours' }
       ],
       seller: 'RAPSAPP Cleaning Co.',
-      inStock: true,
-      fastDelivery: false,
-      bestseller: false
-    },
-
-    // Travel & Tourism Services (4 services)
-    {
-      id: 'weekend-getaway',
-      name: 'Weekend Hill Station Trip',
-      category: 'Travel & Tourism',
-      image: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=300&h=200&fit=crop',
-      brand: 'RAPSAPP Adventures',
-      model: 'Weekend Package',
-      originalPrice: 12999,
-      currentPrice: 9999,
-      discount: 23,
-      rating: 4.6,
-      reviewCount: 547,
-      availability: 'Booking open',
-      deliveryTime: 'Starts tomorrow',
-      freeService: false,
-      warranty: 'Flexible cancellation policy',
-      highlights: ['Mountain Views', 'Hotel Stay', 'Meals Included', 'Transport Provided'],
-      variants: [
-        { name: 'Basic Package', price: 7999, duration: '2 days' },
-        { name: 'Standard Package', price: 9999, duration: '2 days' },
-        { name: 'Premium Package', price: 12999, duration: '3 days' }
-      ],
-      seller: 'RAPSAPP Travel',
-      inStock: true,
-      fastDelivery: false,
-      bestseller: true
-    },
-    {
-      id: 'adventure-tour',
-      name: 'Adventure Sports Package',
-      category: 'Travel & Tourism',
-      image: 'https://images.unsplash.com/photo-1551632811-561732d1e306?w=300&h=200&fit=crop',
-      brand: 'RAPSAPP Adventures',
-      model: 'Thrill Seeker Package',
-      originalPrice: 19999,
-      currentPrice: 14999,
-      discount: 25,
-      rating: 4.8,
-      reviewCount: 423,
-      availability: 'Booking open',
-      deliveryTime: 'Starts in 3 days',
-      freeService: false,
-      warranty: 'Safety equipment included',
-      highlights: ['River Rafting', 'Rock Climbing', 'Expert Guides', 'Safety Gear'],
-      variants: [
-        { name: 'Basic Adventure', price: 12999, duration: '3 days' },
-        { name: 'Standard Package', price: 14999, duration: '4 days' },
-        { name: 'Ultimate Adventure', price: 19999, duration: '5 days' }
-      ],
-      seller: 'RAPSAPP Travel',
-      inStock: true,
-      fastDelivery: false,
-      bestseller: false
-    },
-    {
-      id: 'cultural-tour',
-      name: 'Heritage & Cultural Tour',
-      category: 'Travel & Tourism',
-      image: 'https://images.unsplash.com/photo-1564507592333-c60657eea523?w=300&h=200&fit=crop',
-      brand: 'RAPSAPP Adventures',
-      model: 'Cultural Experience',
-      originalPrice: 16999,
-      currentPrice: 12999,
-      discount: 24,
-      rating: 4.7,
-      reviewCount: 634,
-      availability: 'Booking open',
-      deliveryTime: 'Starts in 2 days',
-      freeService: false,
-      warranty: 'Heritage access guaranteed',
-      highlights: ['Historical Sites', 'Local Guide', 'Cultural Shows', 'Traditional Meals'],
-      variants: [
-        { name: 'Basic Heritage', price: 9999, duration: '2 days' },
-        { name: 'Cultural Immersion', price: 12999, duration: '3 days' },
-        { name: 'Premium Heritage', price: 16999, duration: '4 days' }
-      ],
-      seller: 'RAPSAPP Travel',
-      inStock: true,
-      fastDelivery: false,
-      bestseller: true
-    },
-    {
-      id: 'beach-vacation',
-      name: 'Beach Resort Vacation',
-      category: 'Travel & Tourism',
-      image: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=300&h=200&fit=crop',
-      brand: 'RAPSAPP Adventures',
-      model: 'Beach Paradise Package',
-      originalPrice: 24999,
-      currentPrice: 18999,
-      discount: 24,
-      rating: 4.9,
-      reviewCount: 892,
-      availability: 'Booking open',
-      deliveryTime: 'Starts in 5 days',
-      freeService: false,
-      warranty: 'Resort booking guarantee',
-      highlights: ['Beach Resort', 'Water Sports', 'Spa Access', 'All Meals'],
-      variants: [
-        { name: 'Standard Resort', price: 15999, duration: '3 days' },
-        { name: 'Luxury Resort', price: 18999, duration: '4 days' },
-        { name: 'Premium Paradise', price: 24999, duration: '5 days' }
-      ],
-      seller: 'RAPSAPP Travel',
       inStock: true,
       fastDelivery: false,
       bestseller: false
@@ -897,7 +733,7 @@ function ServiceFinder() {
         {/* Modern Category Pills */}
         <div className="flex justify-center mb-8">
           <div className="flex gap-2 p-1 bg-white/80 backdrop-blur-sm rounded-full border border-slate-200/50 shadow-sm">
-            {['Beauty', 'Home Care', 'Repair', 'Wellness'].map((filter) => (
+            {['All', 'Beauty', 'Home Care', 'Repair'].map((filter) => (
               <button
                 key={filter}
                 onClick={() => setSelectedFilter(filter)}
@@ -1237,21 +1073,20 @@ function AdvertisementSection() {
 // Auto-scrolling Testimonials Carousel Component
 function TestimonialsCarousel({ testimonials }: { testimonials: any[] }) {
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
 
-  // Infinite auto scroll every 3 seconds
+  // Infinite auto scroll every 5 seconds for smoother experience
   useEffect(() => {
-    if (isPaused || testimonials.length === 0) return;
+    if (testimonials.length === 0) return;
     
     const interval = setInterval(() => {
       setCurrentIndex((prevIndex) => {
         // Infinite scroll - always move to next index
         return (prevIndex + 1) % testimonials.length;
       });
-    }, 3000); // Changed to 3 seconds
+    }, 5000); // Changed to 5 seconds for smoother transitions
 
     return () => clearInterval(interval);
-  }, [testimonials.length, isPaused]);
+  }, [testimonials.length]);
 
   // Calculate which testimonials to show for infinite scroll (2 at a time)
   const getVisibleTestimonials = () => {
@@ -1279,8 +1114,6 @@ function TestimonialsCarousel({ testimonials }: { testimonials: any[] }) {
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
       className="mb-16"
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
     >
       {/* Testimonials Container */}
       <div className="relative">
@@ -1306,21 +1139,18 @@ function TestimonialsCarousel({ testimonials }: { testimonials: any[] }) {
           {visibleTestimonials.map((testimonial, index) => (
             <motion.div
               key={testimonial.uniqueKey}
-              initial={{ opacity: 0, x: 100, scale: 0.95 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: -100, scale: 0.95 }}
+              initial={{ x: 100 }}
+              animate={{ x: 0 }}
+              exit={{ x: -100 }}
               transition={{ 
-                duration: 0.6,
-                delay: index * 0.05, // Reduced delay for faster infinite feel
-                ease: [0.25, 0.46, 0.45, 0.94], // Custom easing for smooth infinite scroll
-                type: "spring",
-                stiffness: 300,
-                damping: 30
+                duration: 0.7,
+                delay: index * 0.15,
+                ease: [0.25, 0.1, 0.25, 1], // Smooth slider easing
+                type: "tween"
               }}
-              whileHover={{ y: -8, scale: 1.02 }}
               className="group"
             >
-              <div className="bg-white/80 backdrop-blur-lg rounded-3xl p-8 border border-slate-200/50 hover:shadow-xl hover:bg-white transition-all duration-500 shadow-sm h-full">
+              <div className="bg-white/80 backdrop-blur-lg rounded-3xl p-8 border border-slate-200/50 shadow-sm h-full">
                 {/* User Info */}
                 <div className="flex items-center mb-6">
                   <img
@@ -1382,48 +1212,59 @@ function CustomerTrustAndTestimonials() {
   // Combine the best testimonials from all sections
   const featuredTestimonials = [
     {
-      name: "Priya Sharma",
+      name: "Sapna Sharma",
       role: "Homeowner",
-      location: "Mumbai",
-      image: "https://images.unsplash.com/photo-1494790108755-2616b612b786?w=100&h=100&fit=crop&crop=face",
-      story: "RAPSAPP transformed my home cleaning experience. The professional arrived on time, was thoroughly verified, and did an amazing job! I've never had such reliable service.",
+      location: "Mandi, Himachal Pradesh",
+      image: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=100&h=100&fit=crop&crop=face",
+      story: "RAPSAPP ne meri ghar ki safai ka experience hi badal diya! Professional time pe aaye, verified the, aur kaam bhi bahut accha kiya. Itni reliable service pehle kabhi nahi mili!",
       service: "Deep House Cleaning",
       rating: 5,
       beforeAfter: { before: "2+ hours searching", after: "5 minutes booking" },
       highlight: "Saved 120+ minutes"
     },
     {
-      name: "Rajesh Kumar",
+      name: "Rahul Thakur",
       role: "Business Owner", 
-      location: "Delhi",
-      image: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&h=100&fit=crop&crop=face",
-      story: "Found the perfect electrician for my office in minutes. The quality of service and professionalism was outstanding! My business operations resumed immediately.",
+      location: "Bilaspur, Himachal Pradesh",
+      image: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=100&h=100&fit=crop&crop=face",
+      story: "Mere office ke liye perfect electrician minutes mein mil gaya! Service quality aur professionalism ekdum top class tha. Business turant resume ho gaya, koi tension nahi!",
       service: "Electrical Repair",
       rating: 5,
       beforeAfter: { before: "3 days waiting", after: "Same day service" },
       highlight: "Business saved"
     },
     {
-      name: "Anita Patel",
+      name: "Anjali Chauhan",
       role: "Working Mom",
-      location: "Bangalore",
-      image: "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100&h=100&fit=crop&crop=face",
-      story: "As a working mom, RAPSAPP is a lifesaver! Quick bookings, reliable professionals, and excellent service quality every time. It's like having a personal assistant.",
+      location: "Kangra, Himachal Pradesh",
+      image: "https://images.unsplash.com/photo-1489424731084-a5d8b219a5bb?w=100&h=100&fit=crop&crop=face",
+      story: "Working mom hone ke naate, RAPSAPP ek lifesaver hai! Quick booking, reliable professionals, aur har baar excellent service. Jaise ek personal assistant ho!",
       service: "Beauty Services",
       rating: 5,
       beforeAfter: { before: "Stressful scheduling", after: "Effortless booking" },
       highlight: "Stress-free life"
     },
     {
-      name: "Dr. Mehta",
+      name: "Ankush Kumar",
       role: "Senior Citizen",
-      location: "Chennai",
-      image: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&h=100&fit=crop&crop=face",
-      story: "At my age, I need reliable help. RAPSAPP's verified professionals give me peace of mind. The app is easy to use and customer service is excellent.",
+      location: "Hamirpur, Himachal Pradesh",
+      image: "https://images.unsplash.com/photo-1560250097-0b93528c311a?w=100&h=100&fit=crop&crop=face",
+      story: "Meri umar mein bharosemand help chahiye hoti hai. RAPSAPP ke verified professionals se peace of mind milti hai. App use karna bhi easy hai aur customer service ekdum excellent!",
       service: "Home Maintenance",
       rating: 5,
       beforeAfter: { before: "Unsafe workers", after: "Verified professionals" },
       highlight: "Peace of mind"
+    },
+    {
+      name: "Vikram Parmar",
+      role: "Hotel Owner",
+      location: "Kullu, Himachal Pradesh",
+      image: "https://images.unsplash.com/photo-1557862921-37829c790f19?w=100&h=100&fit=crop&crop=face",
+      story: "Tourist season mein last minute help chahiye thi. RAPSAPP ne same day service provide kari! Ab har emergency ke liye yahi use karte hain. Best service provider platform!",
+      service: "Plumbing Services",
+      rating: 5,
+      beforeAfter: { before: "Last minute chaos", after: "Instant solution" },
+      highlight: "Emergency hero"
     }
   ];
 

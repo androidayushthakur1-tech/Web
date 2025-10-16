@@ -86,7 +86,7 @@ export default function AboutPage() {
                   </p>
                   <p className="text-lg text-gray-600 leading-relaxed">
                     What started as a small team with big dreams has now grown into the most trusted home 
-                    services platform in Chandigarh and surrounding areas. We've served over 50,000 happy 
+                    services platform in Bilaspur, Himachal Pradesh and surrounding areas. We've served over 50,000 happy 
                     customers and work with 1000+ verified professionals who share our commitment to excellence.
                   </p>
                   <div className="flex flex-wrap gap-4 pt-4">
@@ -519,7 +519,7 @@ export default function AboutPage() {
                   <div className="bg-white p-6 rounded-xl shadow-lg">
                     <h3 className="text-xl font-bold text-gray-900 mb-2">Foundation & Vision</h3>
                     <p className="text-gray-600 mb-3">
-                      RAPSAPP was founded with the mission to revolutionize home services in Chandigarh
+                      RAPSAPP was founded with the mission to revolutionize home services in Himachal Pradesh
                     </p>
                     <span className="text-primary-600 font-semibold">2019</span>
                   </div>
@@ -662,8 +662,9 @@ export default function AboutPage() {
                   <div>
                     <h4 className="font-semibold text-lg mb-1">Visit Us</h4>
                     <p className="text-primary-100">
-                      Sector 34-A, Chandigarh<br />
-                      Punjab, India 160022
+                      H. No. 67 Second floor, Joginder Nagar, District Mandi,<br />
+                      Himachal Pradesh - 175015, India<br />
+                      
                     </p>
                   </div>
                 </div>

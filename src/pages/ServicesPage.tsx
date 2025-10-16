@@ -17,37 +17,19 @@ export default function ServicesPage() {
     quick: false
   });
 
-  // Handle search parameter from URL
-  useEffect(() => {
-    const searchQuery = searchParams.get('search');
-    if (searchQuery) {
-      setSearchTerm(searchQuery);
-    }
-  }, [searchParams]);
-
-  const categories = [
-    { id: 'all', name: 'All Services', icon: '🏠', count: 45 },
-    { id: 'beauty', name: 'Beauty Services', icon: '💅', count: 12 },
-    { id: 'plumbing', name: 'Plumbing', icon: '🔧', count: 8 },
-    { id: 'electrical', name: 'Electrical', icon: '⚡', count: 10 },
-    { id: 'carpentry', name: 'Carpentry', icon: '🔨', count: 6 },
-    { id: 'cleaning', name: 'Cleaning', icon: '🧹', count: 15 },
-    { id: 'painting', name: 'Painting', icon: '🎨', count: 7 }
-  ];
-
   const allServices = [
     {
       id: 1,
       name: 'Hydration Facial',
       category: 'beauty',
-      price: 799,
+      price: 10,
       originalPrice: 999,
       rating: 4.9,
       reviewCount: 156,
       duration: '60 min',
       description: 'Deep hydrating facial treatment for glowing skin with premium products',
       provider: 'Beauty Expert Sarah',
-      location: 'Chandigarh',
+      location: 'Himachal Pradesh',
       image: 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=300&h=200&fit=crop&crop=face',
       discount: 20,
       popular: true
@@ -63,7 +45,7 @@ export default function ServicesPage() {
       duration: '45 min',
       description: 'Professional pipe repair and maintenance service with warranty',
       provider: 'Plumber Raj Kumar',
-      location: 'Mohali',
+      location: 'Himachal Pradesh',
       image: 'https://images.unsplash.com/photo-1621905251918-48416bd8575a?w=300&h=200&fit=crop',
       discount: 25
     },
@@ -78,7 +60,7 @@ export default function ServicesPage() {
       duration: '90 min',
       description: 'Complete electrical wiring and safety inspection service',
       provider: 'Electrician Amit',
-      location: 'Panchkula',
+      location: 'Himachal Pradesh',
       image: 'https://images.unsplash.com/photo-1621905252507-b35492cc74b4?w=300&h=200&fit=crop',
       discount: 25
     },
@@ -93,7 +75,7 @@ export default function ServicesPage() {
       duration: '3 hours',
       description: 'Complete home deep cleaning service with eco-friendly products',
       provider: 'CleanPro Team',
-      location: 'Chandigarh',
+      location: 'Himachal Pradesh',
       image: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=300&h=200&fit=crop',
       discount: 25,
       popular: true
@@ -109,7 +91,7 @@ export default function ServicesPage() {
       duration: '45 min',
       description: 'Professional hair cutting and styling service at home',
       provider: 'Stylist Priya',
-      location: 'Mohali',
+      location: 'Himachal Pradesh',
       image: 'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=300&h=200&fit=crop',
       discount: 29
     },
@@ -124,7 +106,7 @@ export default function ServicesPage() {
       duration: '60 min',
       description: 'Expert furniture assembly and installation service',
       provider: 'Carpenter Singh',
-      location: 'Panchkula',
+      location: 'Himachal Pradesh',
       image: 'https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=300&h=200&fit=crop',
       discount: 33
     },
@@ -139,7 +121,7 @@ export default function ServicesPage() {
       duration: '4 hours',
       description: 'Professional wall painting service with premium paints',
       provider: 'Painter Suresh',
-      location: 'Mohali',
+      location: 'Himachal Pradesh',
       image: 'https://images.unsplash.com/photo-1562259949-e8e7689d7828?w=300&h=200&fit=crop',
       discount: 19
     },
@@ -154,12 +136,43 @@ export default function ServicesPage() {
       duration: '75 min',
       description: 'Complete nail care service with gel polish options',
       provider: 'Nail Artist Riya',
-      location: 'Chandigarh',
+      location: 'Himachal Pradesh',
       image: 'https://images.unsplash.com/photo-1604654894610-df63bc536371?w=300&h=200&fit=crop',
       discount: 25,
       popular: true
     }
   ];
+
+  // Calculate category counts dynamically
+  const getCategoryCount = (categoryId: string) => {
+    if (categoryId === 'all') return allServices.length;
+    return allServices.filter(service => service.category === categoryId).length;
+  };
+
+  const categories = [
+    { id: 'all', name: 'All Services', icon: '🏠', count: getCategoryCount('all') },
+    { id: 'beauty', name: 'Beauty Services', icon: '💅', count: getCategoryCount('beauty') },
+    { id: 'plumbing', name: 'Plumbing', icon: '🔧', count: getCategoryCount('plumbing') },
+    { id: 'electrical', name: 'Electrical', icon: '⚡', count: getCategoryCount('electrical') },
+    { id: 'carpentry', name: 'Carpentry', icon: '🔨', count: getCategoryCount('carpentry') },
+    { id: 'cleaning', name: 'Cleaning', icon: '🧹', count: getCategoryCount('cleaning') },
+    { id: 'painting', name: 'Painting', icon: '🎨', count: getCategoryCount('painting') }
+  ];
+
+  // Handle URL parameters
+  useEffect(() => {
+    // Handle search parameter
+    const searchQuery = searchParams.get('search');
+    if (searchQuery) {
+      setSearchTerm(searchQuery);
+    }
+    
+    // Handle category parameter
+    const categoryParam = searchParams.get('category');
+    if (categoryParam && categories.some(cat => cat.id === categoryParam)) {
+      setSelectedCategory(categoryParam);
+    }
+  }, [searchParams]);
 
   const filteredServices = allServices.filter(service => {
     const matchesSearch = service.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -269,21 +282,27 @@ export default function ServicesPage() {
                 <h4 className="font-semibold text-gray-900 mb-3">Price Range</h4>
                 <div className="space-y-3">
                   <div className="flex items-center space-x-3">
-                    <input
-                      type="number"
-                      placeholder="Min"
-                      value={priceRange.min || ''}
-                      onChange={(e) => setPriceRange({ ...priceRange, min: e.target.value ? Number(e.target.value) : 0 })}
-                      className="w-20 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                    />
-                    <span className="text-gray-500">to</span>
-                    <input
-                      type="number"
-                      placeholder="Max"
-                      value={priceRange.max || ''}
-                      onChange={(e) => setPriceRange({ ...priceRange, max: e.target.value ? Number(e.target.value) : 2000 })}
-                      className="w-20 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                    />
+                    <div className="relative flex-1">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium">₹</span>
+                      <input
+                        type="number"
+                        placeholder="Min"
+                        value={priceRange.min || ''}
+                        onChange={(e) => setPriceRange({ ...priceRange, min: e.target.value ? Number(e.target.value) : 0 })}
+                        className="w-full pl-7 pr-3 py-2.5 border-2 border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 bg-white text-gray-800 font-medium shadow-sm hover:border-primary-300 transition-colors"
+                      />
+                    </div>
+                    <span className="text-gray-400 font-medium">—</span>
+                    <div className="relative flex-1">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium">₹</span>
+                      <input
+                        type="number"
+                        placeholder="Max"
+                        value={priceRange.max || ''}
+                        onChange={(e) => setPriceRange({ ...priceRange, max: e.target.value ? Number(e.target.value) : 2000 })}
+                        className="w-full pl-7 pr-3 py-2.5 border-2 border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 bg-white text-gray-800 font-medium shadow-sm hover:border-primary-300 transition-colors"
+                      />
+                    </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {[
@@ -294,18 +313,20 @@ export default function ServicesPage() {
                       <button
                         key={range.label}
                         onClick={() => setPriceRange({ min: range.min, max: range.max })}
-                        className={`px-3 py-1 text-sm border rounded-lg transition-colors ${
+                        className={`px-4 py-2 text-sm font-medium border-2 rounded-lg transition-all shadow-sm ${
                           priceRange.min === range.min && priceRange.max === range.max
-                            ? 'border-primary-500 bg-primary-50 text-primary-600'
-                            : 'border-gray-300 hover:border-primary-300 hover:text-primary-600'
+                            ? 'border-primary-500 bg-primary-50 text-primary-700 shadow-md'
+                            : 'border-gray-200 bg-white hover:border-primary-300 hover:text-primary-600 hover:shadow-md'
                         }`}
                       >
                         {range.label}
                       </button>
                     ))}
                   </div>
-                  <div className="text-xs text-gray-500 mt-2">
-                    Current range: ₹{priceRange.min} - ₹{priceRange.max}
+                  <div className="bg-gradient-to-r from-primary-50 to-blue-50 rounded-lg px-4 py-2.5 border border-primary-100">
+                    <div className="text-sm font-medium text-primary-700">
+                      Selected: <span className="font-bold">₹{priceRange.min}</span> - <span className="font-bold">₹{priceRange.max}</span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -313,17 +334,24 @@ export default function ServicesPage() {
               {/* Sort By */}
               <div className="mb-6">
                 <h4 className="font-semibold text-gray-900 mb-3">Sort By</h4>
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                >
-                  <option value="popular">Most Popular</option>
-                  <option value="price-low">Price: Low to High</option>
-                  <option value="price-high">Price: High to Low</option>
-                  <option value="rating">Highest Rated</option>
-                  <option value="reviews">Most Reviewed</option>
-                </select>
+                <div className="relative">
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value)}
+                    className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 bg-white text-gray-800 font-medium appearance-none cursor-pointer shadow-sm hover:border-primary-300 transition-colors"
+                  >
+                    <option value="popular">Most Popular</option>
+                    <option value="price-low">Price: Low to High</option>
+                    <option value="price-high">Price: High to Low</option>
+                    <option value="rating">Highest Rated</option>
+                    <option value="reviews">Most Reviewed</option>
+                  </select>
+                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-700">
+                    <svg className="fill-current h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
+                      <path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" />
+                    </svg>
+                  </div>
+                </div>
               </div>
 
               {/* Quick Filters */}
@@ -466,7 +494,6 @@ export default function ServicesPage() {
                         <h3 className="text-xl font-bold text-gray-900 mb-1 group-hover:text-primary-600 transition-colors">
                           {service.name}
                         </h3>
-                        <p className="text-gray-600 text-sm">{service.provider}</p>
                       </div>
                       <div className="text-right">
                         <div className="text-2xl font-bold text-primary-600">₹{service.price}</div>

@@ -1,353 +1,1567 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { User, ShoppingBag, Clock, Settings, Star, CreditCard, MapPin, Phone, Mail } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { User } from 'lucide-react';
+import { ShoppingBag } from 'lucide-react';
+import { Settings } from 'lucide-react';
+import { Star } from 'lucide-react';
+import { MapPin } from 'lucide-react';
+import { Phone } from 'lucide-react';
+import { Mail } from 'lucide-react';
+import { Edit2 } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import { Check } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
+import { Lock } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
+import { Send } from 'lucide-react';
+import { CreditCard } from 'lucide-react';
+import { Clock } from 'lucide-react';
+import { Wallet } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
+import { doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, orderBy } from 'firebase/firestore';
+import { db } from '../config/firebase';
+import { sendEmailVerification, updatePassword, updateProfile, EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth';
+import type { UserProfile, UserAddress } from '../types/user';
+import LoadingSpinner from '../components/LoadingSpinner';
 
 export default function AccountPage() {
-  const [activeTab, setActiveTab] = useState('profile');
+  const { user, loading: authLoading } = useAuth();
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<'profile' | 'addresses' | 'orders' | 'settings'>('profile');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
+  const [showAddAddress, setShowAddAddress] = useState(false);
+  const [editingAddress, setEditingAddress] = useState<UserAddress | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState({
+    fullName: '',
+    phoneNumber: '',
+    email: '',
+  });
+  const [newAddress, setNewAddress] = useState<Partial<UserAddress>>({
+    fullName: '',
+    phone: '',
+    houseNumber: '',
+    streetAddress: '',
+    landmark: '',
+    city: '',
+    state: '',
+    country: 'India',
+    pincode: '',
+    isDefault: false
+  });
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: ''
+  });
+  const [orders, setOrders] = useState<any[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [selectedOrder, setSelectedOrder] = useState<any>(null);
+  const [cancelReason, setCancelReason] = useState('');
 
-  const userOrders = [
-    {
-      id: '#RAP123456',
-      date: '2024-01-15',
-      services: ['Deep House Cleaning', 'Plumbing Repair'],
-      total: 3300,
-      status: 'Completed',
-      rating: 5
-    },
-    {
-      id: '#RAP123457',
-      date: '2024-01-10',
-      services: ['AC Service & Repair'],
-      total: 1200,
-      status: 'Completed',
-      rating: 4
-    },
-    {
-      id: '#RAP123458',
-      date: '2024-01-08',
-      services: ['Electrical Work'],
-      total: 800,
-      status: 'In Progress',
-      rating: null
+  const fetchUserProfile = async () => {
+    if (!user) {
+      console.log('No user found in AuthContext');
+      setLoading(false);
+      return;
     }
-  ];
+
+    if (!db) {
+      console.error('Firestore is not initialized');
+      setError('Database connection error');
+      setLoading(false);
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setError(null);
+      
+      // Get user document reference
+      const userRef = doc(db, 'users', user.uid);
+      
+      // Attempt to fetch the user document
+      console.log('Fetching user profile for:', user.uid);
+      const userDoc = await getDoc(userRef);
+      
+      console.log('User doc exists:', userDoc.exists());
+      
+      if (!userDoc.exists()) {
+        console.log('User document does not exist, creating new profile');
+        // Initialize user profile if it doesn't exist
+        const newProfile: UserProfile = {
+          uid: user.uid,
+          email: user.email || '',
+          fullName: user.displayName || '',
+          displayName: user.displayName || '',
+          phoneNumber: user.phoneNumber || '',
+          isPhoneVerified: false,
+          isEmailVerified: user.emailVerified,
+          profileImage: user.photoURL || '',
+          addresses: [],
+          defaultAddressId: undefined,
+          role: 'user',
+          totalOrders: 0,
+          totalSpent: 0,
+          averageRating: 0,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        };
+        
+        try {
+          await setDoc(userRef, newProfile);
+          console.log('Successfully created new user profile');
+          setUserProfile(newProfile);
+          setEditForm({
+            fullName: newProfile.fullName,
+            phoneNumber: newProfile.phoneNumber || '',
+            email: newProfile.email
+          });
+        } catch (err) {
+          console.error('Error creating new user profile:', err);
+          throw new Error('Failed to create user profile');
+        }
+      } else {
+        console.log('User document exists, fetching data');
+        const profileData = userDoc.data() as UserProfile;
+        console.log('Fetched profile data:', profileData);
+        
+        // Validate required fields
+        if (!profileData.uid || !profileData.email || !profileData.fullName) {
+          console.error('Invalid profile data:', profileData);
+          throw new Error('Invalid user profile data');
+        }
+
+        // Find and set the default/selected address
+        if (profileData.addresses && profileData.addresses.length > 0) {
+          const defaultAddress = profileData.addresses.find(
+            addr => addr.id === profileData.defaultAddressId
+          ) || profileData.addresses[0];
+
+          if (!profileData.defaultAddressId) {
+            profileData.defaultAddressId = defaultAddress.id;
+          }
+        }
+        
+        setUserProfile(profileData);
+        setEditForm({
+          fullName: profileData.fullName,
+          phoneNumber: profileData.phoneNumber || '',
+          email: profileData.email
+        });
+      }
+    } catch (err) {
+      console.error('Error fetching user profile:', err);
+      setError(err instanceof Error ? err.message : 'Failed to load user profile');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchOrders = async () => {
+    if (!user) {
+      console.log('No user found, cannot fetch orders');
+      return;
+    }
+
+    try {
+      setOrdersLoading(true);
+      setError(null);
+      console.log('Fetching orders for user:', user.uid);
+      
+      // Check if database is initialized
+      if (!db) {
+        throw new Error('Database not initialized');
+      }
+
+      // Query orders collection where userId matches current user
+      const ordersRef = collection(db, 'orders');
+      
+      // Try with orderBy first
+      try {
+        const q = query(
+          ordersRef,
+          where('userId', '==', user.uid),
+          orderBy('createdAt', 'desc')
+        );
+        
+        const querySnapshot = await getDocs(q);
+        const fetchedOrders = querySnapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data()
+        }));
+        
+        console.log('Fetched orders with orderBy:', fetchedOrders);
+        setOrders(fetchedOrders);
+      } catch (indexError: any) {
+        // If index error, try without orderBy
+        console.log('OrderBy failed, trying without orderBy:', indexError.message);
+        
+        const q = query(
+          ordersRef,
+          where('userId', '==', user.uid)
+        );
+        
+        const querySnapshot = await getDocs(q);
+        const fetchedOrders = querySnapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data()
+        }));
+        
+        // Sort in memory
+        fetchedOrders.sort((a: any, b: any) => {
+          const dateA = new Date(a.createdAt || 0).getTime();
+          const dateB = new Date(b.createdAt || 0).getTime();
+          return dateB - dateA;
+        });
+        
+        console.log('Fetched orders without orderBy:', fetchedOrders);
+        setOrders(fetchedOrders);
+      }
+    } catch (err: any) {
+      console.error('Error fetching orders:', err);
+      console.error('Error code:', err.code);
+      console.error('Error message:', err.message);
+      
+      let errorMessage = 'Failed to load orders';
+      if (err.code === 'permission-denied') {
+        errorMessage = 'Permission denied. Please check Firestore security rules.';
+      } else if (err.message) {
+        errorMessage = `Failed to load orders: ${err.message}`;
+      }
+      
+      setError(errorMessage);
+      setOrders([]);
+    } finally {
+      setOrdersLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const initializeProfile = async () => {
+      // Wait for auth to be ready
+      if (authLoading) {
+        return;
+      }
+      
+      // If no user, reset profile and stop loading
+      if (!user?.uid) {
+        setUserProfile(null);
+        setLoading(false);
+        return;
+      }
+      
+      fetchUserProfile();
+    };
+
+    initializeProfile();
+  }, [user?.uid, authLoading]); // Include authLoading in dependencies
+
+  // Fetch orders on mount and when user changes
+  useEffect(() => {
+    if (user) {
+      fetchOrders();
+    }
+  }, [user]);
+
+  // Handle tab parameter from URL
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    if (tab && ['profile', 'addresses', 'orders', 'settings'].includes(tab)) {
+      setActiveTab(tab as 'profile' | 'addresses' | 'orders' | 'settings');
+    }
+  }, [searchParams]);
+
+  // Calculate cancellation charges based on time remaining
+  const calculateCancellationPolicy = (order: any) => {
+    if (!order.scheduling || !order.scheduling.date) {
+      return {
+        canCancel: false,
+        refundPercentage: 0,
+        cancellationFee: order.payment?.total || 0,
+        message: 'Unable to determine service date'
+      };
+    }
+
+    const now = new Date();
+    const serviceDate = new Date(order.scheduling.date);
+    const hoursUntilService = (serviceDate.getTime() - now.getTime()) / (1000 * 60 * 60);
+    
+    const totalAmount = order.payment?.total || 0;
+
+    if (hoursUntilService < 0) {
+      return {
+        canCancel: false,
+        refundPercentage: 0,
+        cancellationFee: totalAmount,
+        message: 'Service date has passed'
+      };
+    } else if (hoursUntilService >= 48) {
+      // 48+ hours before service - Full refund
+      return {
+        canCancel: true,
+        refundPercentage: 100,
+        cancellationFee: 0,
+        refundAmount: totalAmount,
+        message: 'Free cancellation - Full refund'
+      };
+    } else if (hoursUntilService >= 24) {
+      // 24-48 hours before service - 50% refund
+      return {
+        canCancel: true,
+        refundPercentage: 50,
+        cancellationFee: totalAmount * 0.5,
+        refundAmount: totalAmount * 0.5,
+        message: '50% refund (50% cancellation fee)'
+      };
+    } else if (hoursUntilService >= 6) {
+      // 6-24 hours before service - 25% refund
+      return {
+        canCancel: true,
+        refundPercentage: 25,
+        cancellationFee: totalAmount * 0.75,
+        refundAmount: totalAmount * 0.25,
+        message: '25% refund (75% cancellation fee)'
+      };
+    } else {
+      // Less than 6 hours - No refund
+      return {
+        canCancel: true,
+        refundPercentage: 0,
+        cancellationFee: totalAmount,
+        refundAmount: 0,
+        message: 'No refund (100% cancellation fee)'
+      };
+    }
+  };
+
+  // Handle cancel booking click
+  const handleCancelClick = (order: any) => {
+    setSelectedOrder(order);
+    setShowCancelModal(true);
+    setCancelReason('');
+  };
+
+  // Confirm cancellation
+  const handleConfirmCancellation = async () => {
+    if (!selectedOrder || !user) return;
+
+    try {
+      setLoading(true);
+      setError(null);
+
+      const orderRef = doc(db, 'orders', selectedOrder.id);
+      await updateDoc(orderRef, {
+        status: 'cancelled',
+        cancelledAt: new Date().toISOString(),
+        cancelReason: cancelReason || 'No reason provided',
+        updatedAt: new Date().toISOString()
+      });
+
+      // Refresh orders
+      await fetchOrders();
+      
+      setShowCancelModal(false);
+      setSelectedOrder(null);
+      setCancelReason('');
+      setSuccessMessage('Booking cancelled successfully');
+    } catch (err) {
+      console.error('Error cancelling order:', err);
+      setError('Failed to cancel booking. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUpdateProfile = async () => {
+    if (!user) return;
+    
+    try {
+      setLoading(true);
+      setError(null);
+      
+      const userRef = doc(db, 'users', user.uid);
+      await updateDoc(userRef, {
+        fullName: editForm.fullName,
+        phoneNumber: editForm.phoneNumber,
+        displayName: editForm.fullName,
+        updatedAt: new Date().toISOString()
+      });
+      
+      // Update Firebase Auth profile
+      await updateProfile(user, {
+        displayName: editForm.fullName
+      });
+      
+      await fetchUserProfile();
+      setIsEditing(false);
+      setSuccessMessage('Profile updated successfully');
+    } catch (err) {
+      console.error('Error updating profile:', err);
+      setError('Failed to update profile');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAddAddress = async () => {
+    if (!user || !userProfile) return;
+    
+    // If we're editing, use the update function instead
+    if (editingAddress) {
+      await handleUpdateAddress();
+      return;
+    }
+    
+    try {
+      setLoading(true);
+      setError(null);
+      
+      const addresses = [...(userProfile.addresses || [])];
+      const newAddr = {
+        ...newAddress,
+        id: Date.now().toString(),
+        isDefault: addresses.length === 0 ? true : newAddress.isDefault
+      } as UserAddress;
+      
+      addresses.push(newAddr);
+      
+      // Set as default if it's the first address or if isDefault is true
+      const defaultAddressId = addresses.length === 1 || newAddr.isDefault 
+        ? newAddr.id 
+        : userProfile.defaultAddressId;
+      
+      const userRef = doc(db, 'users', user.uid);
+      await updateDoc(userRef, {
+        addresses,
+        defaultAddressId,
+        updatedAt: new Date().toISOString()
+      });
+      
+      await fetchUserProfile();
+      setShowAddAddress(false);
+      setNewAddress({
+        fullName: '',
+        phone: '',
+        houseNumber: '',
+        streetAddress: '',
+        landmark: '',
+        city: '',
+        state: '',
+        country: 'India',
+        pincode: '',
+        isDefault: false
+      });
+      setSuccessMessage('Address added successfully');
+    } catch (err) {
+      console.error('Error adding address:', err);
+      setError('Failed to add address');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSetDefaultAddress = async (address: UserAddress) => {
+    if (!user || !userProfile) return;
+    
+    try {
+      setLoading(true);
+      setError(null);
+      
+      const userRef = doc(db, 'users', user.uid);
+      await updateDoc(userRef, {
+        defaultAddressId: address.id,
+        updatedAt: new Date().toISOString()
+      });
+      
+      await fetchUserProfile();
+      setSuccessMessage('Default address updated');
+    } catch (err) {
+      console.error('Error setting default address:', err);
+      setError('Failed to update default address');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleEditAddress = (address: UserAddress) => {
+    setEditingAddress(address);
+    setNewAddress({
+      fullName: address.fullName,
+      phone: address.phone,
+      houseNumber: address.houseNumber,
+      streetAddress: address.streetAddress,
+      landmark: address.landmark,
+      city: address.city,
+      state: address.state,
+      country: address.country,
+      pincode: address.pincode,
+      isDefault: address.id === userProfile?.defaultAddressId
+    });
+    setShowAddAddress(true);
+  };
+
+  const handleUpdateAddress = async () => {
+    if (!user || !userProfile || !editingAddress) return;
+    
+    try {
+      setLoading(true);
+      setError(null);
+      
+      const addresses = userProfile.addresses?.map(addr => 
+        addr.id === editingAddress.id
+          ? { ...newAddress, id: addr.id } as UserAddress
+          : addr
+      ) || [];
+      
+      const defaultAddressId = newAddress.isDefault 
+        ? editingAddress.id 
+        : userProfile.defaultAddressId;
+      
+      const userRef = doc(db, 'users', user.uid);
+      await updateDoc(userRef, {
+        addresses,
+        defaultAddressId,
+        updatedAt: new Date().toISOString()
+      });
+      
+      await fetchUserProfile();
+      setShowAddAddress(false);
+      setEditingAddress(null);
+      setNewAddress({
+        fullName: '',
+        phone: '',
+        houseNumber: '',
+        streetAddress: '',
+        landmark: '',
+        city: '',
+        state: '',
+        country: 'India',
+        pincode: '',
+        isDefault: false
+      });
+      setSuccessMessage('Address updated successfully');
+    } catch (err) {
+      console.error('Error updating address:', err);
+      setError('Failed to update address');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDeleteAddress = async (address: UserAddress) => {
+    if (!user || !userProfile) return;
+    
+    // Confirm before deleting
+    if (!window.confirm('Are you sure you want to delete this address?')) {
+      return;
+    }
+    
+    try {
+      setLoading(true);
+      setError(null);
+      
+      const addresses = userProfile.addresses?.filter(addr => addr.id !== address.id) || [];
+      
+      // If deleting the default address, set the first remaining address as default
+      let defaultAddressId = userProfile.defaultAddressId;
+      if (address.id === userProfile.defaultAddressId && addresses.length > 0) {
+        defaultAddressId = addresses[0].id;
+      } else if (addresses.length === 0) {
+        defaultAddressId = undefined;
+      }
+      
+      const userRef = doc(db, 'users', user.uid);
+      await updateDoc(userRef, {
+        addresses,
+        defaultAddressId,
+        updatedAt: new Date().toISOString()
+      });
+      
+      await fetchUserProfile();
+      setSuccessMessage('Address deleted successfully');
+    } catch (err) {
+      console.error('Error deleting address:', err);
+      setError('Failed to delete address');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyEmail = async () => {
+    if (!user) return;
+    
+    try {
+      setLoading(true);
+      setError(null);
+      await sendEmailVerification(user);
+      setSuccessMessage('Verification email sent. Please check your inbox.');
+    } catch (err) {
+      console.error('Error sending verification email:', err);
+      setError('Failed to send verification email');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUpdatePassword = async () => {
+    if (!user || !user.email) return;
+    
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setError('New passwords do not match');
+      return;
+    }
+
+    if (passwordForm.newPassword.length < 6) {
+      setError('New password must be at least 6 characters long');
+      return;
+    }
+    
+    try {
+      setLoading(true);
+      setError(null);
+
+      // First, reauthenticate the user
+      const credential = EmailAuthProvider.credential(
+        user.email,
+        passwordForm.currentPassword
+      );
+      
+      await reauthenticateWithCredential(user, credential);
+      
+      // Then update the password
+      await updatePassword(user, passwordForm.newPassword);
+      
+      setPasswordForm({
+        currentPassword: '',
+        newPassword: '',
+        confirmPassword: ''
+      });
+      setSuccessMessage('Password updated successfully');
+    } catch (err: any) {
+      console.error('Error updating password:', err);
+      if (err.code === 'auth/wrong-password') {
+        setError('Current password is incorrect');
+      } else if (err.code === 'auth/requires-recent-login') {
+        setError('Please log out and log back in before changing your password');
+      } else if (err.code === 'auth/weak-password') {
+        setError('New password is too weak. It must be at least 6 characters long');
+      } else {
+        setError('Failed to update password. Please try again');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (successMessage) {
+      const timer = setTimeout(() => {
+        setSuccessMessage(null);
+      }, 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [successMessage]);
+
+  useEffect(() => {
+    if (error) {
+      const timer = setTimeout(() => {
+        setError(null);
+      }, 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [error]);
 
   return (
     <div className="min-h-screen bg-gray-50 py-12">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-        >
-          <h1 className="text-4xl font-bold text-gray-900 mb-8">My Account</h1>
-        </motion.div>
-
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-          {/* Sidebar */}
+          {/* Left Sidebar */}
           <div className="lg:col-span-1">
             <motion.div
               initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.6, delay: 0.1 }}
+              transition={{ duration: 0.6 }}
               className="bg-white rounded-2xl shadow-lg p-6"
             >
               <div className="text-center mb-6">
-                <div className="w-20 h-20 bg-primary-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <User className="h-10 w-10 text-primary-600" />
+                <div className="w-24 h-24 bg-primary-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <User className="h-12 w-12 text-primary-600" />
                 </div>
-                <h3 className="font-semibold text-gray-900">John Doe</h3>
-                <p className="text-gray-600">john.doe@email.com</p>
+                <h2 className="text-xl font-semibold text-gray-900">
+                  {userProfile?.fullName || 'Loading...'}
+                </h2>
+                <p className="text-gray-600">{userProfile?.email}</p>
               </div>
-              
+
               <nav className="space-y-2">
                 <button
                   onClick={() => setActiveTab('profile')}
                   className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-colors ${
                     activeTab === 'profile'
                       ? 'bg-primary-100 text-primary-700'
-                      : 'text-gray-600 hover:bg-gray-100'
+                      : 'text-gray-600 hover:bg-gray-50'
                   }`}
                 >
                   <User className="h-5 w-5" />
                   <span>Profile</span>
                 </button>
-                
+
+                <button
+                  onClick={() => setActiveTab('addresses')}
+                  className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-colors ${
+                    activeTab === 'addresses'
+                      ? 'bg-primary-100 text-primary-700'
+                      : 'text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  <MapPin className="h-5 w-5" />
+                  <span>Addresses</span>
+                </button>
+
                 <button
                   onClick={() => setActiveTab('orders')}
                   className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-colors ${
                     activeTab === 'orders'
                       ? 'bg-primary-100 text-primary-700'
-                      : 'text-gray-600 hover:bg-gray-100'
+                      : 'text-gray-600 hover:bg-gray-50'
                   }`}
                 >
                   <ShoppingBag className="h-5 w-5" />
-                  <span>Order History</span>
+                  <span>My Bookings</span>
                 </button>
-                
+
                 <button
                   onClick={() => setActiveTab('settings')}
                   className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-colors ${
                     activeTab === 'settings'
                       ? 'bg-primary-100 text-primary-700'
-                      : 'text-gray-600 hover:bg-gray-100'
+                      : 'text-gray-600 hover:bg-gray-50'
                   }`}
                 >
                   <Settings className="h-5 w-5" />
                   <span>Settings</span>
                 </button>
               </nav>
+
+              {/* Stats */}
+              <div className="mt-6 pt-6 border-t border-gray-200">
+                <div className="grid grid-cols-3 gap-4">
+                  <div className="text-center">
+                    <div className="text-2xl font-bold text-primary-600">
+                      {orders.length || userProfile?.totalOrders || 0}
+                    </div>
+                    <div className="text-sm text-gray-600">Bookings</div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-2xl font-bold text-green-600">
+                      ₹{userProfile?.totalSpent?.toLocaleString() || 0}
+                    </div>
+                    <div className="text-sm text-gray-600">Spent</div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-2xl font-bold text-yellow-600">
+                      {userProfile?.averageRating?.toFixed(1) || '0.0'}★
+                    </div>
+                    <div className="text-sm text-gray-600">Rating</div>
+                  </div>
+                </div>
+              </div>
             </motion.div>
           </div>
 
           {/* Main Content */}
           <div className="lg:col-span-3">
-            <motion.div
-              key={activeTab}
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.6 }}
-              className="bg-white rounded-2xl shadow-lg p-8"
-            >
-              {activeTab === 'profile' && (
-                <div>
-                  <h2 className="text-2xl font-bold text-gray-900 mb-6">Profile Information</h2>
-                  
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Full Name
-                      </label>
-                      <div className="flex items-center space-x-3 p-3 border border-gray-300 rounded-lg bg-gray-50">
-                        <User className="h-5 w-5 text-gray-400" />
-                        <span className="text-gray-900">John Doe</span>
-                      </div>
-                    </div>
-                    
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Email Address
-                      </label>
-                      <div className="flex items-center space-x-3 p-3 border border-gray-300 rounded-lg bg-gray-50">
-                        <Mail className="h-5 w-5 text-gray-400" />
-                        <span className="text-gray-900">john.doe@email.com</span>
-                      </div>
-                    </div>
-                    
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Phone Number
-                      </label>
-                      <div className="flex items-center space-x-3 p-3 border border-gray-300 rounded-lg bg-gray-50">
-                        <Phone className="h-5 w-5 text-gray-400" />
-                        <span className="text-gray-900">+91 98765 43210</span>
-                      </div>
-                    </div>
-                    
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Location
-                      </label>
-                      <div className="flex items-center space-x-3 p-3 border border-gray-300 rounded-lg bg-gray-50">
-                        <MapPin className="h-5 w-5 text-gray-400" />
-                        <span className="text-gray-900">Chandigarh, India</span>
-                      </div>
-                    </div>
-                  </div>
-                  
-                  <div className="mt-8">
-                    <button className="bg-primary-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-primary-700 transition-colors">
-                      Edit Profile
-                    </button>
-                  </div>
-                  
-                  {/* Stats */}
-                  <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <div className="bg-blue-50 p-6 rounded-lg text-center">
-                      <ShoppingBag className="h-8 w-8 text-blue-600 mx-auto mb-2" />
-                      <div className="text-2xl font-bold text-blue-900">12</div>
-                      <div className="text-blue-700">Total Orders</div>
-                    </div>
-                    
-                    <div className="bg-green-50 p-6 rounded-lg text-center">
-                      <Star className="h-8 w-8 text-green-600 mx-auto mb-2" />
-                      <div className="text-2xl font-bold text-green-900">4.8</div>
-                      <div className="text-green-700">Average Rating</div>
-                    </div>
-                    
-                    <div className="bg-purple-50 p-6 rounded-lg text-center">
-                      <CreditCard className="h-8 w-8 text-purple-600 mx-auto mb-2" />
-                      <div className="text-2xl font-bold text-purple-900">₹25,600</div>
-                      <div className="text-purple-700">Total Spent</div>
-                    </div>
-                  </div>
-                </div>
-              )}
+            {loading ? (
+              <div className="flex justify-center items-center h-64">
+                <LoadingSpinner />
+              </div>
+            ) : (
+              <>
+                {/* Success Message */}
+                {successMessage && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="mb-6 p-4 bg-green-50 text-green-700 rounded-lg flex items-center"
+                  >
+                    <Check className="h-5 w-5 mr-2" />
+                    <p>{successMessage}</p>
+                  </motion.div>
+                )}
 
-              {activeTab === 'orders' && (
-                <div>
-                  <h2 className="text-2xl font-bold text-gray-900 mb-6">Order History</h2>
-                  
-                  <div className="space-y-6">
-                    {userOrders.map((order, index) => (
-                      <motion.div
-                        key={order.id}
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.6, delay: 0.1 * index }}
-                        className="border border-gray-200 rounded-lg p-6 hover:shadow-md transition-shadow"
+                {/* Error Message */}
+                {error && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="mb-6 p-4 bg-red-50 text-red-700 rounded-lg flex items-center"
+                  >
+                    <AlertCircle className="h-5 w-5 mr-2" />
+                    <p>{error}</p>
+                  </motion.div>
+                )}
+
+                {/* Profile Tab */}
+                {activeTab === 'profile' && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="bg-white rounded-2xl shadow-lg p-8"
+                  >
+                    <div className="flex justify-between items-center mb-6">
+                      <h2 className="text-2xl font-semibold">Profile Information</h2>
+                      <button
+                        onClick={() => setIsEditing(!isEditing)}
+                        className="flex items-center text-primary-600 hover:text-primary-700"
                       >
-                        <div className="flex flex-col md:flex-row md:items-center justify-between mb-4">
-                          <div>
-                            <h3 className="font-semibold text-gray-900 text-lg">{order.id}</h3>
-                            <p className="text-gray-600 flex items-center space-x-2 mt-1">
-                              <Clock className="h-4 w-4" />
-                              <span>{new Date(order.date).toLocaleDateString()}</span>
-                            </p>
-                          </div>
-                          
-                          <div className="flex items-center space-x-4 mt-4 md:mt-0">
-                            <span
-                              className={`px-3 py-1 rounded-full text-sm font-medium ${
-                                order.status === 'Completed'
-                                  ? 'bg-green-100 text-green-800'
-                                  : order.status === 'In Progress'
-                                  ? 'bg-blue-100 text-blue-800'
-                                  : 'bg-yellow-100 text-yellow-800'
-                              }`}
-                            >
-                              {order.status}
-                            </span>
-                            
-                            <span className="text-xl font-bold text-gray-900">
-                              ₹{order.total.toLocaleString()}
-                            </span>
-                          </div>
-                        </div>
-                        
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          <div>
-                            <h4 className="font-medium text-gray-900 mb-2">Services:</h4>
-                            <ul className="space-y-1">
-                              {order.services.map((service, idx) => (
-                                <li key={idx} className="text-gray-600">• {service}</li>
-                              ))}
-                            </ul>
-                          </div>
-                          
-                          {order.rating && (
-                            <div>
-                              <h4 className="font-medium text-gray-900 mb-2">Your Rating:</h4>
-                              <div className="flex items-center space-x-1">
-                                {[...Array(5)].map((_, i) => (
-                                  <Star
-                                    key={i}
-                                    className={`h-5 w-5 ${
-                                      i < order.rating
-                                        ? 'text-yellow-400 fill-current'
-                                        : 'text-gray-300'
-                                    }`}
-                                  />
-                                ))}
-                                <span className="ml-2 text-gray-600">({order.rating}/5)</span>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                        
-                        <div className="flex space-x-4 mt-4 pt-4 border-t border-gray-200">
-                          <button className="text-primary-600 hover:text-primary-700 font-medium">
-                            View Details
-                          </button>
-                          {order.status === 'Completed' && !order.rating && (
-                            <button className="text-green-600 hover:text-green-700 font-medium">
-                              Rate Service
-                            </button>
-                          )}
-                          <button className="text-blue-600 hover:text-blue-700 font-medium">
-                            Reorder
-                          </button>
-                        </div>
-                      </motion.div>
-                    ))}
-                  </div>
-                </div>
-              )}
+                        <Edit2 className="h-4 w-4 mr-1" />
+                        {isEditing ? 'Cancel' : 'Edit'}
+                      </button>
+                    </div>
 
-              {activeTab === 'settings' && (
-                <div>
-                  <h2 className="text-2xl font-bold text-gray-900 mb-6">Account Settings</h2>
-                  
-                  <div className="space-y-8">
-                    {/* Notification Settings */}
-                    <div>
-                      <h3 className="text-lg font-semibold text-gray-900 mb-4">Notifications</h3>
-                      <div className="space-y-4">
-                        <div className="flex items-center justify-between">
+                    {isEditing ? (
+                      <form onSubmit={(e) => { e.preventDefault(); handleUpdateProfile(); }}>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                           <div>
-                            <p className="font-medium text-gray-900">Email Notifications</p>
-                            <p className="text-sm text-gray-600">Receive updates about your orders via email</p>
+                            <label className="block text-sm font-medium text-gray-700">
+                              Full Name
+                            </label>
+                            <input
+                              type="text"
+                              value={editForm.fullName}
+                              onChange={(e) => setEditForm({ ...editForm, fullName: e.target.value })}
+                              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2"
+                              required
+                            />
                           </div>
-                          <button className="bg-primary-600 relative inline-flex h-6 w-11 items-center rounded-full transition-colors">
-                            <span className="translate-x-6 inline-block h-4 w-4 transform rounded-full bg-white transition-transform" />
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700">
+                              Phone Number
+                            </label>
+                            <input
+                              type="tel"
+                              value={editForm.phoneNumber}
+                              onChange={(e) => setEditForm({ ...editForm, phoneNumber: e.target.value })}
+                              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2"
+                              pattern="[0-9]{10}"
+                              title="Please enter a valid 10-digit phone number"
+                              required
+                            />
+                          </div>
+                        </div>
+                        <div className="mt-6">
+                          <button
+                            type="submit"
+                            className="w-full md:w-auto px-6 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700"
+                          >
+                            Save Changes
                           </button>
                         </div>
-                        
-                        <div className="flex items-center justify-between">
+                      </form>
+                    ) : (
+                      <div className="space-y-6">
+                        <div className="flex items-center">
+                          <User className="h-5 w-5 text-gray-400 mr-3" />
                           <div>
-                            <p className="font-medium text-gray-900">SMS Notifications</p>
-                            <p className="text-sm text-gray-600">Get SMS updates for booking confirmations</p>
+                            <div className="text-sm text-gray-500">Full Name</div>
+                            <div className="text-gray-900">{userProfile?.fullName}</div>
                           </div>
-                          <button className="bg-gray-200 relative inline-flex h-6 w-11 items-center rounded-full transition-colors">
-                            <span className="translate-x-1 inline-block h-4 w-4 transform rounded-full bg-white transition-transform" />
-                          </button>
                         </div>
-                        
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center">
+                          <Mail className="h-5 w-5 text-gray-400 mr-3" />
                           <div>
-                            <p className="font-medium text-gray-900">Marketing Communications</p>
-                            <p className="text-sm text-gray-600">Receive promotional offers and updates</p>
+                            <div className="text-sm text-gray-500">Email</div>
+                            <div className="flex items-center">
+                              <span className="text-gray-900">{userProfile?.email}</span>
+                              {userProfile?.isEmailVerified ? (
+                                <span className="ml-2 text-green-600 text-sm flex items-center">
+                                  <Check className="h-4 w-4 mr-1" />
+                                  Verified
+                                </span>
+                              ) : (
+                                <button
+                                  onClick={handleVerifyEmail}
+                                  className="ml-2 text-sm text-primary-600 hover:text-primary-700 flex items-center"
+                                >
+                                  <Send className="h-4 w-4 mr-1" />
+                                  Verify Email
+                                </button>
+                              )}
+                            </div>
                           </div>
-                          <button className="bg-primary-600 relative inline-flex h-6 w-11 items-center rounded-full transition-colors">
-                            <span className="translate-x-6 inline-block h-4 w-4 transform rounded-full bg-white transition-transform" />
-                          </button>
+                        </div>
+                        <div className="flex items-center">
+                          <Phone className="h-5 w-5 text-gray-400 mr-3" />
+                          <div>
+                            <div className="text-sm text-gray-500">Phone Number</div>
+                            <div className="text-gray-900">
+                              {userProfile?.phoneNumber || 'Not provided'}
+                            </div>
+                          </div>
                         </div>
                       </div>
+                    )}
+                  </motion.div>
+                )}
+
+                {/* Addresses Tab */}
+                {activeTab === 'addresses' && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="space-y-6"
+                  >
+                    <div className="flex justify-between items-center">
+                      <h2 className="text-2xl font-semibold">My Addresses</h2>
+                      <button
+                        onClick={() => setShowAddAddress(true)}
+                        className="flex items-center text-primary-600 hover:text-primary-700"
+                      >
+                        <Plus className="h-4 w-4 mr-1" />
+                        Add New Address
+                      </button>
                     </div>
-                    
-                    {/* Privacy Settings */}
-                    <div className="border-t border-gray-200 pt-8">
-                      <h3 className="text-lg font-semibold text-gray-900 mb-4">Privacy</h3>
-                      <div className="space-y-4">
-                        <button className="text-primary-600 hover:text-primary-700 font-medium">
-                          Download My Data
-                        </button>
-                        <br />
-                        <button className="text-red-600 hover:text-red-700 font-medium">
-                          Delete Account
-                        </button>
-                      </div>
+
+                    {showAddAddress && (
+                      <motion.div
+                        initial={{ opacity: 0, y: -10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="bg-white rounded-2xl shadow-lg p-8"
+                      >
+                        <h3 className="text-xl font-semibold mb-6">
+                          {editingAddress ? 'Edit Address' : 'Add New Address'}
+                        </h3>
+                        <form onSubmit={(e) => { e.preventDefault(); handleAddAddress(); }}>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div>
+                              <label className="block text-sm font-medium text-gray-700">
+                                Full Name
+                              </label>
+                              <input
+                                type="text"
+                                value={newAddress.fullName}
+                                onChange={(e) => setNewAddress({ ...newAddress, fullName: e.target.value })}
+                                className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2"
+                                required
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-sm font-medium text-gray-700">
+                                Phone Number
+                              </label>
+                              <input
+                                type="tel"
+                                value={newAddress.phone}
+                                onChange={(e) => setNewAddress({ ...newAddress, phone: e.target.value })}
+                                className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2"
+                                pattern="[0-9]{10}"
+                                required
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-sm font-medium text-gray-700">
+                                House Number
+                              </label>
+                              <input
+                                type="text"
+                                value={newAddress.houseNumber}
+                                onChange={(e) => setNewAddress({ ...newAddress, houseNumber: e.target.value })}
+                                className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2"
+                                required
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-sm font-medium text-gray-700">
+                                Street Address
+                              </label>
+                              <input
+                                type="text"
+                                value={newAddress.streetAddress}
+                                onChange={(e) => setNewAddress({ ...newAddress, streetAddress: e.target.value })}
+                                className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2"
+                                required
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-sm font-medium text-gray-700">
+                                Landmark
+                              </label>
+                              <input
+                                type="text"
+                                value={newAddress.landmark}
+                                onChange={(e) => setNewAddress({ ...newAddress, landmark: e.target.value })}
+                                className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-sm font-medium text-gray-700">
+                                City
+                              </label>
+                              <input
+                                type="text"
+                                value={newAddress.city}
+                                onChange={(e) => setNewAddress({ ...newAddress, city: e.target.value })}
+                                className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2"
+                                required
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-sm font-medium text-gray-700">
+                                State
+                              </label>
+                              <input
+                                type="text"
+                                value={newAddress.state}
+                                onChange={(e) => setNewAddress({ ...newAddress, state: e.target.value })}
+                                className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2"
+                                required
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-sm font-medium text-gray-700">
+                                Pincode
+                              </label>
+                              <input
+                                type="text"
+                                value={newAddress.pincode}
+                                onChange={(e) => setNewAddress({ ...newAddress, pincode: e.target.value })}
+                                className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2"
+                                pattern="[0-9]{6}"
+                                required
+                              />
+                            </div>
+                          </div>
+                          <div className="mt-6 flex items-center">
+                            <input
+                              type="checkbox"
+                              id="isDefault"
+                              checked={newAddress.isDefault}
+                              onChange={(e) => setNewAddress({ ...newAddress, isDefault: e.target.checked })}
+                              className="h-4 w-4 text-primary-600 border-gray-300 rounded"
+                            />
+                            <label htmlFor="isDefault" className="ml-2 text-sm text-gray-700">
+                              Set as default address
+                            </label>
+                          </div>
+                          <div className="mt-6 flex justify-end space-x-4">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowAddAddress(false);
+                                setEditingAddress(null);
+                                setNewAddress({
+                                  fullName: '',
+                                  phone: '',
+                                  houseNumber: '',
+                                  streetAddress: '',
+                                  landmark: '',
+                                  city: '',
+                                  state: '',
+                                  country: 'India',
+                                  pincode: '',
+                                  isDefault: false
+                                });
+                              }}
+                              className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700"
+                            >
+                              {editingAddress ? 'Update Address' : 'Save Address'}
+                            </button>
+                          </div>
+                        </form>
+                      </motion.div>
+                    )}
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      {userProfile?.addresses?.map((address) => (
+                        <motion.div
+                          key={address.id}
+                          layout
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          className={`bg-white rounded-2xl shadow-lg p-6 ${
+                            address.id === userProfile.defaultAddressId ? 'ring-2 ring-primary-500' : ''
+                          }`}
+                        >
+                          <div className="flex justify-between items-start mb-4">
+                            <div>
+                              <h3 className="font-semibold text-gray-900">{address.fullName}</h3>
+                              <p className="text-gray-600">{address.phone}</p>
+                            </div>
+                            {address.id === userProfile.defaultAddressId ? (
+                              <div className="flex items-center space-x-1">
+                                <Check className="h-4 w-4 text-green-600" />
+                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                  Default Address
+                                </span>
+                              </div>
+                            ) : (
+                              <button
+                                onClick={() => handleSetDefaultAddress(address)}
+                                className="text-sm text-primary-600 hover:text-primary-700 flex items-center space-x-1"
+                              >
+                                <MapPin className="h-4 w-4" />
+                                <span>Set as Default</span>
+                              </button>
+                            )}
+                          </div>
+                          <p className="text-gray-600 mb-4">
+                            {[
+                              address.houseNumber,
+                              address.streetAddress,
+                              address.landmark,
+                              address.city,
+                              address.state,
+                              address.pincode
+                            ]
+                              .filter(Boolean)
+                              .join(', ')}
+                          </p>
+                          
+                          {/* Action Buttons */}
+                          <div className="flex items-center space-x-3 pt-4 border-t border-gray-100">
+                            <button
+                              onClick={() => handleEditAddress(address)}
+                              className="flex items-center text-sm text-blue-600 hover:text-blue-700 transition-colors"
+                            >
+                              <Edit2 className="h-4 w-4 mr-1" />
+                              Edit
+                            </button>
+                            <button
+                              onClick={() => handleDeleteAddress(address)}
+                              className="flex items-center text-sm text-red-600 hover:text-red-700 transition-colors"
+                            >
+                              <Trash2 className="h-4 w-4 mr-1" />
+                              Delete
+                            </button>
+                          </div>
+                        </motion.div>
+                      ))}
                     </div>
-                    
-                    {/* Security */}
-                    <div className="border-t border-gray-200 pt-8">
-                      <h3 className="text-lg font-semibold text-gray-900 mb-4">Security</h3>
-                      <div className="space-y-4">
-                        <button className="bg-primary-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-primary-700 transition-colors">
-                          Change Password
-                        </button>
+                  </motion.div>
+                )}
+
+                {/* Orders/Bookings Tab */}
+                {activeTab === 'orders' && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="space-y-6"
+                  >
+                    <div className="bg-white rounded-2xl shadow-lg p-8">
+                      <div className="flex justify-between items-center mb-6">
+                        <h2 className="text-2xl font-semibold">My Bookings</h2>
                         <div className="text-sm text-gray-600">
-                          Last password change: December 15, 2023
+                          Total: {orders.length} booking{orders.length !== 1 ? 's' : ''}
                         </div>
                       </div>
+
+                      {ordersLoading ? (
+                        <div className="flex justify-center items-center h-64">
+                          <LoadingSpinner />
+                        </div>
+                      ) : orders.length === 0 ? (
+                        <div className="text-center py-12">
+                          <ShoppingBag className="h-16 w-16 text-gray-300 mx-auto mb-4" />
+                          <h3 className="text-lg font-medium text-gray-900 mb-2">No bookings yet</h3>
+                          <p className="text-gray-600 mb-6">Start booking services to see them here</p>
+                          <a
+                            href="/services"
+                            className="inline-flex items-center px-6 py-3 bg-primary-600 text-white rounded-lg hover:bg-primary-700"
+                          >
+                            Browse Services
+                          </a>
+                        </div>
+                      ) : (
+                        <div className="space-y-4">
+                          {orders.map((order) => (
+                            <motion.div
+                              key={order.id}
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1 }}
+                              className="border border-gray-200 rounded-lg p-6 hover:shadow-md transition-shadow"
+                            >
+                              <div className="flex justify-between items-start mb-4">
+                                <div>
+                                  <div className="flex items-center space-x-2 mb-2">
+                                    <h3 className="font-semibold text-lg">Order #{order.id.slice(-8)}</h3>
+                                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                                      order.status === 'completed' ? 'bg-green-100 text-green-800' :
+                                      order.status === 'pending' ? 'bg-yellow-100 text-yellow-800' :
+                                      order.status === 'cancelled' ? 'bg-red-100 text-red-800' :
+                                      'bg-blue-100 text-blue-800'
+                                    }`}>
+                                      {order.status.charAt(0).toUpperCase() + order.status.slice(1)}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center text-sm text-gray-600 space-x-4">
+                                    <div className="flex items-center">
+                                      <Clock className="h-4 w-4 mr-1" />
+                                      {new Date(order.createdAt).toLocaleDateString('en-US', {
+                                        year: 'numeric',
+                                        month: 'short',
+                                        day: 'numeric'
+                                      })}
+                                    </div>
+                                    {order.scheduling && (
+                                      <div className="flex items-center">
+                                        <Clock className="h-4 w-4 mr-1" />
+                                        Scheduled: {order.scheduling.date} at {order.scheduling.time}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                                <div className="text-right">
+                                  <div className="text-2xl font-bold text-gray-900">
+                                    ₹{order.payment?.total?.toLocaleString() || '0'}
+                                  </div>
+                                  <div className="text-sm text-gray-600">
+                                    {order.payment?.method === 'card' ? 'Card' :
+                                     order.payment?.method === 'upi' ? 'UPI' :
+                                     order.payment?.method === 'cod' ? 'Cash on Delivery' : 'N/A'}
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Order Items */}
+                              <div className="border-t border-gray-200 pt-4">
+                                <h4 className="font-medium text-gray-900 mb-3">Services</h4>
+                                <div className="space-y-3">
+                                  {order.items?.map((item: any, index: number) => (
+                                    <div key={index} className="flex items-center space-x-4">
+                                      <img
+                                        src={item.image || '/placeholder.jpg'}
+                                        alt={item.name}
+                                        className="w-16 h-16 rounded-lg object-cover"
+                                      />
+                                      <div className="flex-1">
+                                        <h5 className="font-medium text-gray-900">{item.name}</h5>
+                                        <div className="flex items-center space-x-4 text-sm text-gray-600">
+                                          <span>Qty: {item.quantity}</span>
+                                          <span>₹{item.price?.toLocaleString()}</span>
+                                          {item.duration && <span>{item.duration}</span>}
+                                        </div>
+                                        {item.addons && item.addons.length > 0 && (
+                                          <div className="mt-1 text-xs text-gray-500">
+                                            Add-ons: {item.addons.map((addon: any) => addon.name).join(', ')}
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+
+                              {/* Address */}
+                              {order.address && (
+                                <div className="border-t border-gray-200 pt-4 mt-4">
+                                  <h4 className="font-medium text-gray-900 mb-2">Service Address</h4>
+                                  <div className="flex items-start text-sm text-gray-600">
+                                    <MapPin className="h-4 w-4 mr-2 mt-0.5 flex-shrink-0" />
+                                    <div>
+                                      <p className="font-medium text-gray-900">{order.address.fullName}</p>
+                                      <p>{order.address.phone}</p>
+                                      <p>
+                                        {[
+                                          order.address.houseNumber,
+                                          order.address.streetAddress,
+                                          order.address.landmark,
+                                          order.address.city,
+                                          order.address.state,
+                                          order.address.pincode
+                                        ].filter(Boolean).join(', ')}
+                                      </p>
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* Payment Summary */}
+                              <div className="border-t border-gray-200 pt-4 mt-4">
+                                <div className="flex justify-between text-sm mb-2">
+                                  <span className="text-gray-600">Subtotal</span>
+                                  <span className="text-gray-900">₹{order.payment?.subtotal?.toLocaleString() || '0'}</span>
+                                </div>
+                                <div className="flex justify-between text-sm mb-2">
+                                  <span className="text-gray-600">GST (18%)</span>
+                                  <span className="text-gray-900">₹{order.payment?.tax?.toLocaleString() || '0'}</span>
+                                </div>
+                                <div className="flex justify-between font-semibold text-base border-t pt-2">
+                                  <span>Total</span>
+                                  <span>₹{order.payment?.total?.toLocaleString() || '0'}</span>
+                                </div>
+                              </div>
+
+                              {/* Cancel Button */}
+                              {order.status !== 'cancelled' && order.status !== 'completed' && (
+                                <div className="border-t border-gray-200 pt-4 mt-4">
+                                  <button
+                                    onClick={() => handleCancelClick(order)}
+                                    className="w-full px-4 py-2 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors font-medium"
+                                  >
+                                    Cancel Booking
+                                  </button>
+                                </div>
+                              )}
+                            </motion.div>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  </div>
-                </div>
-              )}
-            </motion.div>
+                  </motion.div>
+                )}
+
+                {/* Settings Tab */}
+                {activeTab === 'settings' && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="space-y-6"
+                  >
+                    {/* Change Password */}
+                    <div className="bg-white rounded-2xl shadow-lg p-8">
+                      <h2 className="text-2xl font-semibold mb-6">Security Settings</h2>
+                      <form onSubmit={(e) => { e.preventDefault(); handleUpdatePassword(); }}>
+                        <div className="space-y-4">
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700">
+                              Current Password
+                            </label>
+                            <input
+                              type="password"
+                              value={passwordForm.currentPassword}
+                              onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
+                              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2"
+                              required
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700">
+                              New Password
+                            </label>
+                            <input
+                              type="password"
+                              value={passwordForm.newPassword}
+                              onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2"
+                              required
+                              minLength={6}
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700">
+                              Confirm New Password
+                            </label>
+                            <input
+                              type="password"
+                              value={passwordForm.confirmPassword}
+                              onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+                              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2"
+                              required
+                              minLength={6}
+                            />
+                          </div>
+                        </div>
+                        <div className="mt-6">
+                          <button
+                            type="submit"
+                            className="w-full md:w-auto px-6 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700"
+                          >
+                            Update Password
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+
+                    {/* Email Verification */}
+                    {!userProfile?.isEmailVerified && (
+                      <div className="bg-white rounded-2xl shadow-lg p-8">
+                        <h2 className="text-2xl font-semibold mb-6">Email Verification</h2>
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <p className="text-gray-600">Verify your email address to secure your account</p>
+                          </div>
+                          <button
+                            onClick={handleVerifyEmail}
+                            className="flex items-center px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700"
+                          >
+                            <Send className="h-4 w-4 mr-2" />
+                            Send Verification Email
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </motion.div>
+                )}
+              </>
+            )}
           </div>
         </div>
       </div>
+
+      {/* Cancellation Modal */}
+      {showCancelModal && selectedOrder && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="bg-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+          >
+            <div className="p-6">
+              {/* Header */}
+              <div className="flex justify-between items-start mb-6">
+                <div>
+                  <h3 className="text-2xl font-bold text-gray-900">Cancel Booking</h3>
+                  <p className="text-gray-600 mt-1">Order #{selectedOrder.id.slice(-8)}</p>
+                </div>
+                <button
+                  onClick={() => {
+                    setShowCancelModal(false);
+                    setSelectedOrder(null);
+                  }}
+                  className="text-gray-400 hover:text-gray-600"
+                >
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+
+              {/* Cancellation Policy */}
+              <div className="mb-6">
+                <h4 className="font-semibold text-lg mb-4">Cancellation Policy</h4>
+                {(() => {
+                  const policy = calculateCancellationPolicy(selectedOrder);
+                  return (
+                    <div className={`p-4 rounded-lg ${
+                      policy.refundPercentage === 100 ? 'bg-green-50 border border-green-200' :
+                      policy.refundPercentage >= 50 ? 'bg-yellow-50 border border-yellow-200' :
+                      policy.refundPercentage > 0 ? 'bg-orange-50 border border-orange-200' :
+                      'bg-red-50 border border-red-200'
+                    }`}>
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="font-medium text-gray-900">Refund Status:</span>
+                          <span className={`font-bold ${
+                            policy.refundPercentage === 100 ? 'text-green-700' :
+                            policy.refundPercentage >= 50 ? 'text-yellow-700' :
+                            policy.refundPercentage > 0 ? 'text-orange-700' :
+                            'text-red-700'
+                          }`}>
+                            {policy.message}
+                          </span>
+                        </div>
+                        
+                        <div className="border-t pt-3 space-y-2">
+                          <div className="flex justify-between text-sm">
+                            <span className="text-gray-600">Order Total:</span>
+                            <span className="font-medium">₹{selectedOrder.payment?.total?.toLocaleString() || 0}</span>
+                          </div>
+                          <div className="flex justify-between text-sm">
+                            <span className="text-gray-600">Cancellation Fee:</span>
+                            <span className="font-medium text-red-600">- ₹{policy.cancellationFee?.toLocaleString() || 0}</span>
+                          </div>
+                          <div className="flex justify-between text-base font-bold border-t pt-2">
+                            <span>Refund Amount:</span>
+                            <span className="text-green-600">₹{policy.refundAmount?.toLocaleString() || 0}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* Policy Details */}
+              <div className="mb-6 bg-blue-50 border border-blue-200 rounded-lg p-4">
+                <h5 className="font-semibold text-blue-900 mb-2">Cancellation Fee Structure:</h5>
+                <ul className="space-y-2 text-sm text-blue-800">
+                  <li className="flex items-start">
+                    <span className="mr-2">•</span>
+                    <span><strong>48+ hours before service:</strong> Free cancellation - 100% refund</span>
+                  </li>
+                  <li className="flex items-start">
+                    <span className="mr-2">•</span>
+                    <span><strong>24-48 hours before service:</strong> 50% cancellation fee - 50% refund</span>
+                  </li>
+                  <li className="flex items-start">
+                    <span className="mr-2">•</span>
+                    <span><strong>6-24 hours before service:</strong> 75% cancellation fee - 25% refund</span>
+                  </li>
+                  <li className="flex items-start">
+                    <span className="mr-2">•</span>
+                    <span><strong>Less than 6 hours:</strong> 100% cancellation fee - No refund</span>
+                  </li>
+                </ul>
+              </div>
+
+              {/* Reason for Cancellation */}
+              <div className="mb-6">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Reason for Cancellation (Optional)
+                </label>
+                <textarea
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                  rows={4}
+                  placeholder="Please let us know why you're cancelling..."
+                />
+              </div>
+
+              {/* Service Details */}
+              <div className="mb-6 bg-gray-50 rounded-lg p-4">
+                <h5 className="font-semibold text-gray-900 mb-2">Booking Details:</h5>
+                <div className="space-y-2 text-sm text-gray-600">
+                  <div className="flex items-center">
+                    <Clock className="h-4 w-4 mr-2" />
+                    <span>Service Date: {selectedOrder.scheduling?.date} at {selectedOrder.scheduling?.time}</span>
+                  </div>
+                  <div>
+                    <span className="font-medium">Services:</span>
+                    <ul className="ml-4 mt-1">
+                      {selectedOrder.items?.map((item: any, index: number) => (
+                        <li key={index}>• {item.name} (Qty: {item.quantity})</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex space-x-4">
+                <button
+                  onClick={() => {
+                    setShowCancelModal(false);
+                    setSelectedOrder(null);
+                  }}
+                  className="flex-1 px-6 py-3 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors font-medium"
+                >
+                  Keep Booking
+                </button>
+                <button
+                  onClick={handleConfirmCancellation}
+                  disabled={loading}
+                  className="flex-1 px-6 py-3 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {loading ? 'Cancelling...' : 'Confirm Cancellation'}
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      )}
     </div>
   );
 }

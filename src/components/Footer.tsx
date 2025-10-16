@@ -2,13 +2,8 @@ import { Link } from 'react-router-dom';
 import { 
   Phone, 
   Mail, 
-  MapPin, 
-  Facebook, 
-  Twitter, 
-  Instagram, 
-  Linkedin,
+  MapPin,
   Star,
-  Globe,
   Clock,
   Shield,
   Award
@@ -16,14 +11,12 @@ import {
 
 export default function Footer() {
   const services = [
-    'Beauty Services',
-    'Plumbing Services',
-    'Electrical Services',
-    'Carpentry Services',
-    'Cleaning Services',
-    'Painting Services',
-    'Maid Services',
-    'Travel Packages'
+    { name: 'Beauty Services', category: 'beauty' },
+    { name: 'Plumbing Services', category: 'plumbing' },
+    { name: 'Electrical Services', category: 'electrical' },
+    { name: 'Carpentry Services', category: 'carpentry' },
+    { name: 'Cleaning Services', category: 'cleaning' },
+    { name: 'Painting Services', category: 'painting' }
   ];
 
   const quickLinks = [
@@ -31,10 +24,13 @@ export default function Footer() {
     { name: 'Services', href: '/services' },
     { name: 'About Us', href: '/about' },
     { name: 'Contact', href: '/contact' },
+  ];
+
+  const legalLinks = [
     { name: 'Privacy Policy', href: '/privacy' },
-    { name: 'Terms of Service', href: '/terms' },
-    { name: 'FAQ', href: '/faq' },
-    { name: 'Careers', href: '/careers' }
+    { name: 'Terms & Conditions', href: '/terms' },
+    { name: 'Refund Policy', href: '/refund' },
+    { name: 'FAQ', href: '/faq' }
   ];
 
   const stats = [
@@ -63,65 +59,51 @@ export default function Footer() {
 
       {/* Main Footer Content */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-8">
           {/* Company Info */}
-          <div className="lg:col-span-1">
+          <div>
             <div className="text-2xl font-bold mb-4 text-white">
               RAPS<span className="text-secondary-400">APP</span>
             </div>
-            <p className="text-gray-300 mb-6">
-              Experience doorstep service like never before! We provide reliable, 
-              professional home services with 100% satisfaction guarantee.
+            <p className="text-gray-300 mb-4 leading-relaxed text-sm">
+              Professional home services with 100% satisfaction guarantee.
             </p>
-            
-            {/* Contact Info */}
-            <div className="space-y-3">
-              <div className="flex items-center">
-                <Phone className="h-5 w-5 mr-3 text-primary-400" />
-                <span>+91 7018401540</span>
-              </div>
-              <div className="flex items-center">
-                <Mail className="h-5 w-5 mr-3 text-primary-400" />
-                <span>rapsappservice@gmail.com</span>
-              </div>
-              <div className="flex items-center">
-                <Globe className="h-5 w-5 mr-3 text-primary-400" />
-                <span>www.rapsapp.in</span>
-              </div>
-              <div className="flex items-start">
-                <MapPin className="h-5 w-5 mr-3 text-primary-400 mt-0.5" />
-                <span>Joginder Nagar, Mandi, Himachal Pradesh</span>
-              </div>
-            </div>
+          </div>
 
-            {/* Social Media */}
-            <div className="flex space-x-4 mt-6">
-              <a href="#" className="text-gray-400 hover:text-primary-400 transition-colors">
-                <Facebook className="h-6 w-6" />
-              </a>
-              <a href="#" className="text-gray-400 hover:text-primary-400 transition-colors">
-                <Twitter className="h-6 w-6" />
-              </a>
-              <a href="#" className="text-gray-400 hover:text-primary-400 transition-colors">
-                <Instagram className="h-6 w-6" />
-              </a>
-              <a href="#" className="text-gray-400 hover:text-primary-400 transition-colors">
-                <Linkedin className="h-6 w-6" />
-              </a>
+          {/* Contact Info */}
+          <div>
+            <h3 className="text-lg font-semibold mb-4 text-white">Contact</h3>
+            <div className="space-y-3">
+              <div className="flex items-start text-gray-300 text-sm">
+                <Phone className="h-4 w-4 mr-2 text-primary-400 flex-shrink-0 mt-0.5" />
+                <a href="tel:+917018401540" className="hover:text-primary-400 transition-colors">
+                  +91 7018401540
+                </a>
+              </div>
+              <div className="flex items-start text-gray-300 text-sm">
+                <Mail className="h-4 w-4 mr-2 text-primary-400 flex-shrink-0 mt-0.5" />
+                <a href="mailto:rapsappservice@gmail.com" className="hover:text-primary-400 transition-colors break-all">
+                  rapsappservice@gmail.com
+                </a>
+              </div>
+              <div className="flex items-start text-gray-300 text-sm">
+                <MapPin className="h-4 w-4 mr-2 text-primary-400 flex-shrink-0 mt-0.5" />
+                <span>Mandi, HP</span>
+              </div>
             </div>
           </div>
 
           {/* Services */}
           <div>
-            <h3 className="text-lg font-semibold mb-4 text-white">Our Services</h3>
+            <h3 className="text-lg font-semibold mb-4 text-white">Services</h3>
             <ul className="space-y-2">
               {services.map((service, index) => (
                 <li key={index}>
                   <Link 
-                    to={`/services?category=${encodeURIComponent(service.toLowerCase().replace(' services', ''))}`}
-                    className="text-gray-300 hover:text-primary-400 transition-colors"
+                    to={`/services?category=${service.category}`}
+                    className="text-gray-300 hover:text-primary-400 transition-colors block text-sm"
                   >
-                    {service}
+                    {service.name}
                   </Link>
                 </li>
               ))}
@@ -136,7 +118,7 @@ export default function Footer() {
                 <li key={index}>
                   <Link 
                     to={link.href}
-                    className="text-gray-300 hover:text-primary-400 transition-colors"
+                    className="text-gray-300 hover:text-primary-400 transition-colors block text-sm"
                   >
                     {link.name}
                   </Link>
@@ -145,34 +127,45 @@ export default function Footer() {
             </ul>
           </div>
 
-          {/* Newsletter & App */}
+          {/* Legal */}
           <div>
-            <h3 className="text-lg font-semibold mb-4 text-white">Stay Connected</h3>
-            <p className="text-gray-300 mb-4">
-              Subscribe to get updates about new services and exclusive offers.
-            </p>
-            
-            {/* Newsletter Signup */}
-            <div className="mb-6">
-              <div className="flex">
-                <input
-                  type="email"
-                  placeholder="Enter your email"
-                  className="flex-1 px-4 py-2 rounded-l-lg bg-gray-800 border border-gray-700 text-white placeholder-gray-400 focus:outline-none focus:border-primary-400"
-                />
-                <button className="px-4 py-2 bg-primary-600 text-white rounded-r-lg hover:bg-primary-700 transition-colors">
-                  Subscribe
-                </button>
-              </div>
-            </div>
+            <h3 className="text-lg font-semibold mb-4 text-white">Legal</h3>
+            <ul className="space-y-2">
+              {legalLinks.map((link) => (
+                <li key={link.name}>
+                  <Link
+                    to={link.href}
+                    className="text-gray-300 hover:text-primary-400 transition-colors block text-sm"
+                  >
+                    {link.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
 
-            {/* Service Hours */}
+          {/* Service Hours */}
+          <div>
             <div className="bg-gray-800 p-4 rounded-lg">
-              <h4 className="font-semibold mb-2 text-white">Service Hours</h4>
-              <div className="text-sm text-gray-300">
-                <p>Monday - Saturday: 8:00 AM - 8:00 PM</p>
-                <p>Sunday: 10:00 AM - 6:00 PM</p>
-                <p className="text-primary-400 mt-1">Emergency services available 24/7</p>
+              <h3 className="font-semibold mb-3 text-white flex items-center text-base">
+                <Clock className="h-5 w-5 mr-2 text-primary-400" />
+                Hours
+              </h3>
+              <div className="text-sm text-gray-300 space-y-2">
+                <div>
+                  <p className="font-medium text-white">Mon - Sat</p>
+                  <p className="text-xs">8 AM - 8 PM</p>
+                </div>
+                <div>
+                  <p className="font-medium text-white">Sunday</p>
+                  <p className="text-xs">10 AM - 6 PM</p>
+                </div>
+                <div className="mt-3 pt-3 border-t border-gray-700">
+                  <p className="text-primary-400 font-medium flex items-center text-xs">
+                    <Shield className="h-3 w-3 mr-1" />
+                    24/7 Emergency
+                  </p>
+                </div>
               </div>
             </div>
           </div>
@@ -182,25 +175,10 @@ export default function Footer() {
       {/* Bottom Bar */}
       <div className="border-t border-gray-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <div className="md:flex md:items-center md:justify-between">
-            <div className="text-center md:text-left">
-              <p className="text-gray-400 text-sm">
-                © 2024 RAPSAPP. All rights reserved. | Made with ❤️ in India
-              </p>
-            </div>
-            <div className="mt-4 md:mt-0 text-center md:text-right">
-              <div className="flex flex-wrap justify-center md:justify-end items-center space-x-6 text-sm">
-                <Link to="/privacy" className="text-gray-400 hover:text-primary-400">
-                  Privacy Policy
-                </Link>
-                <Link to="/terms" className="text-gray-400 hover:text-primary-400">
-                  Terms of Service
-                </Link>
-                <Link to="/sitemap" className="text-gray-400 hover:text-primary-400">
-                  Sitemap
-                </Link>
-              </div>
-            </div>
+          <div className="text-center">
+            <p className="text-gray-400 text-sm">
+              © 2025 RAPSAPP. All rights reserved. | Made with ❤️ in Apna Himachal
+            </p>
           </div>
         </div>
       </div>
