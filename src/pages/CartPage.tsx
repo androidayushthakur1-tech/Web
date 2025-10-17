@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { 
   ShoppingBag, 
@@ -53,6 +53,22 @@ export default function CartPage() {
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [toastType, setToastType] = useState<'success' | 'error'>('success');
+
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!user) {
+      navigate('/login', { state: { returnPath: '/cart' } });
+    }
+  }, [user, navigate]);
+
+  // Show loading while checking authentication
+  if (!user) {
+    return (
+      <div className="flex items-center justify-center min-h-[600px]">
+        <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary-600"></div>
+      </div>
+    );
+  }
 
   const calculateTotals = (items: CartItem[]): CartTotals => {
     const subtotal = items.reduce((sum: number, item: CartItem) => {
@@ -211,43 +227,37 @@ export default function CartPage() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -20 }}
                     transition={{ delay: index * 0.1 }}
-                    className="bg-white rounded-xl shadow-md p-6"
+                    className="bg-white rounded-xl shadow-md p-4 md:p-6"
                   >
-                    <div className="flex items-start space-x-4">
+                    <div className="flex flex-col sm:flex-row sm:items-start gap-4">
                       <img
                         src={item.image}
                         alt={item.name}
-                        className="w-24 h-24 rounded-lg object-cover"
+                        className="w-full h-48 sm:w-24 sm:h-24 rounded-lg object-cover flex-shrink-0"
                       />
                       
                       <div className="flex-1 min-w-0">
-                        <h3 className="text-lg font-semibold text-gray-900 mb-1">
+                        <h3 className="text-base md:text-lg font-semibold text-gray-900 mb-2">
                           {item.name}
                         </h3>
                         
-                        <div className="flex items-center space-x-4 text-sm text-gray-600 mb-2">
+                        <div className="flex flex-wrap items-center gap-2 md:gap-4 text-xs md:text-sm text-gray-600 mb-2">
                           <div className="flex items-center">
-                            <Clock className="h-4 w-4 mr-1" />
-                            {item.duration}
+                            <Clock className="h-3 w-3 md:h-4 md:w-4 mr-1" />
+                            <span>{item.duration}</span>
                           </div>
-                          {item.provider && (
-                            <div className="flex items-center">
-                              <Star className="h-4 w-4 mr-1 text-yellow-500" />
-                              {item.provider}
-                            </div>
-                          )}
                         </div>
                         
-                        <div className="flex items-center space-x-4 mb-3">
-                          <span className="text-xl font-bold text-gray-900">
+                        <div className="flex flex-wrap items-center gap-2 md:gap-4 mb-3">
+                          <span className="text-lg md:text-xl font-bold text-gray-900">
                             ₹{calculateItemTotal(item)}
                           </span>
                           {item.originalPrice && (
                             <>
-                              <span className="text-sm text-gray-500 line-through">
+                              <span className="text-xs md:text-sm text-gray-500 line-through">
                                 ₹{item.originalPrice * item.quantity}
                               </span>
-                              <span className="text-sm text-green-600 font-medium">
+                              <span className="text-xs md:text-sm text-green-600 font-medium">
                                 Save ₹{(item.originalPrice - item.price) * item.quantity}
                               </span>
                             </>
@@ -256,22 +266,22 @@ export default function CartPage() {
 
                         {/* Addons */}
                         {item.addons && item.addons.length > 0 && (
-                          <div className="mt-2 space-y-1">
-                            <p className="text-sm font-medium text-gray-700">Add-ons:</p>
+                          <div className="mt-2 space-y-1 p-2 bg-gray-50 rounded-lg">
+                            <p className="text-xs md:text-sm font-medium text-gray-700">Add-ons:</p>
                             {item.addons.map((addon) => (
                               <div 
                                 key={addon.id} 
-                                className="flex justify-between text-sm text-gray-600"
+                                className="flex justify-between text-xs md:text-sm text-gray-600"
                               >
                                 <span>• {addon.name}</span>
-                                <span>₹{addon.price * item.quantity}</span>
+                                <span className="font-medium">₹{addon.price * item.quantity}</span>
                               </div>
                             ))}
                           </div>
                         )}
 
-                        <div className="mt-4 flex items-center justify-between">
-                          <div className="flex items-center space-x-4">
+                        <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                          <div className="flex items-center justify-between sm:justify-start gap-3">
                             <div className="flex items-center bg-gray-100 rounded-lg">
                               <button
                                 onClick={() => updateQuantity(item.id, item.quantity - 1)}
@@ -280,7 +290,7 @@ export default function CartPage() {
                               >
                                 <Minus className="h-4 w-4" />
                               </button>
-                              <span className="px-4 py-2 font-medium">
+                              <span className="px-4 py-2 font-medium min-w-[3rem] text-center">
                                 {item.quantity}
                               </span>
                               <button
@@ -301,10 +311,13 @@ export default function CartPage() {
                             </button>
                           </div>
                           
-                          <div className="text-right">
-                            <div className="text-sm text-gray-600">Appointment</div>
-                            <div className="font-medium">
-                              {item.date} at {item.time}
+                          <div className="flex items-center gap-2 bg-primary-50 px-3 py-2 rounded-lg">
+                            <Clock className="h-4 w-4 text-primary-600 flex-shrink-0" />
+                            <div className="min-w-0">
+                              <div className="text-xs text-gray-600">Appointment</div>
+                              <div className="font-medium text-xs md:text-sm text-gray-900 truncate">
+                                {item.date} at {item.time}
+                              </div>
                             </div>
                           </div>
                         </div>

@@ -13,6 +13,7 @@ import {
 } from 'firebase/auth';
 import { auth, db } from '../config/firebase';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
+import { requestNotificationPermission, initializeFCM } from '../utils/fcmService';
 import LoadingSpinner from '../components/LoadingSpinner';
 
 interface AuthContextType {
@@ -48,6 +49,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    // Initialize FCM on app load
+    initializeFCM();
+    
     // Use a local variable to track component mount state
     let isSubscribed = true;
 
@@ -74,6 +78,17 @@ export function AuthProvider({ children }: AuthProviderProps) {
                 addresses: []
               });
             }
+            
+            // Request notification permission after successful login
+            // Wait a bit to not overwhelm the user immediately
+            setTimeout(async () => {
+              try {
+                await requestNotificationPermission(user.uid);
+              } catch (fcmError) {
+                console.error('Failed to setup push notifications:', fcmError);
+                // Don't block login if FCM fails
+              }
+            }, 2000);
           }
           setUser(user);
         } catch (err) {

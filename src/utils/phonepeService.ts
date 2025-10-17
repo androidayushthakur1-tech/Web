@@ -7,6 +7,7 @@ interface PhonePePaymentRequest {
   customerName: string;
   customerEmail: string;
   customerPhone: string;
+  orderData?: any; // Optional: full order data to create order in Firestore
 }
 
 interface PhonePeResponse {
@@ -42,108 +43,101 @@ export class PhonePeService {
   }
 
   /**
-   * Initiate PhonePe payment
+   * Initiate PhonePe payment via Firebase Cloud Function
    */
-  static async initiatePayment(request: PhonePePaymentRequest): Promise<PhonePeResponse> {
+  static async initiatePayment(request: PhonePePaymentRequest & { userId: string }): Promise<PhonePeResponse> {
     try {
-      // Convert amount to paise (PhonePe requires amount in paise)
-      const amountInPaise = Math.round(request.amount * 100);
-      
-      // Generate unique merchant transaction ID
-      const merchantTransactionId = `RAPS_${request.orderId}_${Date.now()}`;
-      
-      // Create payment payload
-      const paymentPayload = {
-        merchantId: PHONEPE_CONFIG.MERCHANT_ID,
-        merchantTransactionId: merchantTransactionId,
-        merchantUserId: `USER_${Date.now()}`,
-        amount: amountInPaise,
-        redirectUrl: `${PHONEPE_CONFIG.REDIRECT_URL}/${request.orderId}?txnId=${merchantTransactionId}`,
-        redirectMode: 'POST',
-        callbackUrl: PHONEPE_CONFIG.CALLBACK_URL,
-        mobileNumber: request.customerPhone,
-        paymentInstrument: {
-          type: 'PAY_PAGE' // This opens PhonePe payment page with all options
-        }
-      };
-
-      // Convert payload to base64
-      const base64Payload = btoa(JSON.stringify(paymentPayload));
-      
-      // Generate checksum
-      const checksum = this.generateChecksum(base64Payload);
-
-      console.log('PhonePe Payment Request:', {
-        merchantTransactionId,
-        amount: amountInPaise,
-        orderId: request.orderId
+      console.log('Initiating PhonePe Payment:', {
+        orderId: request.orderId,
+        amount: request.amount,
+        userId: request.userId
       });
 
-      // Make API call to PhonePe
-      const response = await fetch(`${PHONEPE_CONFIG.API_URL}/pg/v1/pay`, {
+      // Call Firebase Cloud Function (no authentication required)
+      const functionUrl = import.meta.env.VITE_CLOUD_FUNCTION_URL || 
+        'https://us-central1-rapsappweb-4f4b6.cloudfunctions.net/initiatePhonePePayment';
+
+      const response = await fetch(functionUrl, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
-          'X-VERIFY': checksum,
-          'accept': 'application/json'
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          request: base64Payload
+          orderId: request.orderId,
+          amount: request.amount,
+          customerName: request.customerName,
+          customerEmail: request.customerEmail,
+          customerPhone: request.customerPhone,
+          userId: request.userId,
+          orderData: request.orderData // Send full order data if provided
         })
       });
 
-      const data: PhonePeResponse = await response.json();
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
 
       console.log('PhonePe Response:', data);
 
       if (data.success && data.data?.instrumentResponse?.redirectInfo) {
-        // Return redirect URL for payment
         return {
           success: true,
           data: data.data,
-          message: 'Payment initiated successfully'
+          message: data.message || 'Payment initiated successfully'
         };
       } else {
         throw new Error(data.message || 'Payment initiation failed');
       }
+      
     } catch (error: any) {
       console.error('PhonePe Payment Error:', error);
       return {
         success: false,
-        message: error.message || 'Failed to initiate payment'
+        message: error.message || 'Failed to initiate payment. Please try again or use Cash on Delivery.'
       };
     }
   }
 
   /**
-   * Verify payment status
+   * Verify payment status via Firebase Cloud Function
    */
   static async verifyPayment(merchantTransactionId: string): Promise<PhonePeResponse> {
     try {
-      // Create verification string
-      const string = `/pg/v1/status/${PHONEPE_CONFIG.MERCHANT_ID}/${merchantTransactionId}` + PHONEPE_CONFIG.SALT_KEY;
-      const sha256 = CryptoJS.SHA256(string);
-      const checksum = sha256.toString(CryptoJS.enc.Hex) + '###' + PHONEPE_CONFIG.SALT_INDEX;
+      console.log('Verifying PhonePe Payment:', merchantTransactionId);
 
-      // Make API call to verify payment
-      const response = await fetch(
-        `${PHONEPE_CONFIG.API_URL}/pg/v1/status/${PHONEPE_CONFIG.MERCHANT_ID}/${merchantTransactionId}`,
-        {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-VERIFY': checksum,
-            'X-MERCHANT-ID': PHONEPE_CONFIG.MERCHANT_ID,
-            'accept': 'application/json'
-          }
-        }
-      );
+      // Get the current user's ID token for authentication
+      // Call Firebase Cloud Function (no authentication required)
+      const functionUrl = import.meta.env.VITE_VERIFY_FUNCTION_URL || 
+        'https://us-central1-rapsappweb-4f4b6.cloudfunctions.net/verifyPhonePePayment';
 
-      const data: PhonePeResponse = await response.json();
+      const response = await fetch(functionUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          merchantTransactionId
+        })
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
 
       console.log('PhonePe Verification Response:', data);
 
-      return data;
+      return {
+        success: data.success,
+        code: data.data?.code,
+        message: data.data?.message,
+        data: data.data
+      };
     } catch (error: any) {
       console.error('PhonePe Verification Error:', error);
       return {

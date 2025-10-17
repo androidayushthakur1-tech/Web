@@ -1,33 +1,21 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { useSearchParams } from 'react-router-dom';
-import { User } from 'lucide-react';
-import { ShoppingBag } from 'lucide-react';
-import { Settings } from 'lucide-react';
-import { Star } from 'lucide-react';
-import { MapPin } from 'lucide-react';
-import { Phone } from 'lucide-react';
-import { Mail } from 'lucide-react';
-import { Edit2 } from 'lucide-react';
-import { Plus } from 'lucide-react';
-import { Check } from 'lucide-react';
-import { AlertCircle } from 'lucide-react';
-import { Lock } from 'lucide-react';
-import { Trash2 } from 'lucide-react';
-import { Send } from 'lucide-react';
-import { CreditCard } from 'lucide-react';
-import { Clock } from 'lucide-react';
-import { Wallet } from 'lucide-react';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import { User, ShoppingBag, Settings, Star, MapPin, Phone, Mail, Edit2, Plus, Check, AlertCircle, Lock, Trash2, Send, CreditCard, Clock, Wallet, Download, Share2, RefreshCw } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, orderBy } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { sendEmailVerification, updatePassword, updateProfile, EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth';
 import type { UserProfile, UserAddress } from '../types/user';
 import LoadingSpinner from '../components/LoadingSpinner';
+import { generateInvoicePDF, shareOrderDetails } from '../utils/invoiceGenerator';
+import { useCart } from '../contexts/CartContext';
 
 export default function AccountPage() {
   const { user, loading: authLoading } = useAuth();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { addToCart } = useCart();
   const [activeTab, setActiveTab] = useState<'profile' | 'addresses' | 'orders' | 'settings'>('profile');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +51,7 @@ export default function AccountPage() {
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
   const [cancelReason, setCancelReason] = useState('');
+  const [cancelLoading, setCancelLoading] = useState(false);
 
   const fetchUserProfile = async () => {
     if (!user) {
@@ -342,6 +331,9 @@ export default function AccountPage() {
 
   // Handle cancel booking click
   const handleCancelClick = (order: any) => {
+    console.log('Cancel clicked for order:', order.id);
+    console.log('Order status:', order.status);
+    console.log('Full order data:', order);
     setSelectedOrder(order);
     setShowCancelModal(true);
     setCancelReason('');
@@ -349,13 +341,21 @@ export default function AccountPage() {
 
   // Confirm cancellation
   const handleConfirmCancellation = async () => {
-    if (!selectedOrder || !user) return;
+    if (!selectedOrder || !user) {
+      console.log('Cannot cancel: No selected order or user');
+      return;
+    }
+
+    console.log('Starting cancellation for order:', selectedOrder.id);
+    console.log('Current order status:', selectedOrder.status);
 
     try {
-      setLoading(true);
+      setCancelLoading(true);
       setError(null);
 
       const orderRef = doc(db, 'orders', selectedOrder.id);
+      
+      console.log('Updating order to cancelled status...');
       await updateDoc(orderRef, {
         status: 'cancelled',
         cancelledAt: new Date().toISOString(),
@@ -363,6 +363,8 @@ export default function AccountPage() {
         updatedAt: new Date().toISOString()
       });
 
+      console.log('Order cancelled successfully, refreshing orders...');
+      
       // Refresh orders
       await fetchOrders();
       
@@ -370,11 +372,107 @@ export default function AccountPage() {
       setSelectedOrder(null);
       setCancelReason('');
       setSuccessMessage('Booking cancelled successfully');
+      
+      console.log('Cancellation complete');
     } catch (err) {
       console.error('Error cancelling order:', err);
       setError('Failed to cancel booking. Please try again.');
     } finally {
-      setLoading(false);
+      setCancelLoading(false);
+    }
+  };
+
+  // Handle Rebook - Add items back to cart and navigate to cart
+  const handleRebook = async (order: any) => {
+    try {
+      if (!order.items || order.items.length === 0) {
+        setError('No items found in this order');
+        return;
+      }
+
+      // Add each item back to cart
+      order.items.forEach((item: any) => {
+        const cartItem = {
+          id: item.id || item.serviceId || `service-${Date.now()}`,
+          name: item.name,
+          price: item.price,
+          originalPrice: item.originalPrice,
+          image: item.image,
+          quantity: item.quantity,
+          date: order.scheduling?.date || '',
+          time: order.scheduling?.time || '',
+          duration: item.duration || '60 min',
+          provider: item.provider || 'RAPSAPP Service',
+          addons: item.addons || []
+        };
+        addToCart(cartItem);
+      });
+
+      setSuccessMessage('Services added to cart! Redirecting...');
+      setTimeout(() => {
+        navigate('/cart');
+      }, 1500);
+    } catch (err) {
+      console.error('Error rebooking:', err);
+      setError('Failed to rebook services. Please try again.');
+    }
+  };
+
+  // Handle Download Invoice
+  const handleDownloadInvoice = (order: any) => {
+    console.log('📥 Download Invoice clicked for order:', order.id);
+    try {
+      const invoiceData = {
+        orderId: order.id,
+        orderDate: order.createdAt,
+        customerName: order.address?.fullName || user?.displayName || 'Customer',
+        customerEmail: order.address?.email || user?.email || '',
+        customerPhone: order.address?.phone || '',
+        address: order.address,
+        items: order.items || [],
+        payment: {
+          subtotal: order.payment?.subtotal || 0,
+          tax: order.payment?.tax || 0,
+          total: order.payment?.total || 0,
+          method: order.payment?.method || 'N/A',
+          status: order.payment?.status
+        },
+        scheduling: order.scheduling
+      };
+
+      console.log('📄 Calling generateInvoicePDF...');
+      generateInvoicePDF(invoiceData);
+      setSuccessMessage('Invoice downloaded successfully!');
+      setTimeout(() => setSuccessMessage(null), 3000);
+    } catch (err: any) {
+      console.error('❌ Error generating invoice:', err);
+      setError(`Failed to generate invoice: ${err.message || 'Unknown error'}`);
+      setTimeout(() => setError(null), 5000);
+    }
+  };
+
+  // Handle Share Order
+  const handleShareOrder = async (order: any) => {
+    console.log('📤 Share button clicked for order:', order.id);
+    try {
+      const result = await shareOrderDetails(order);
+      console.log('📤 Share result:', result);
+      
+      if (result.success) {
+        if (result.copied) {
+          setSuccessMessage('Order details copied to clipboard!');
+        } else {
+          setSuccessMessage('Order details shared successfully!');
+        }
+        setTimeout(() => setSuccessMessage(null), 3000);
+      } else if (!result.cancelled) {
+        setError('Failed to share order details');
+        setTimeout(() => setError(null), 5000);
+      }
+    } catch (err: any) {
+      console.error('❌ Error sharing order:', err);
+      setError(`Failed to share order: ${err.message || 'Unknown error'}`);
+      setTimeout(() => setError(null), 5000);
     }
   };
 
@@ -751,25 +849,93 @@ export default function AccountPage() {
 
               {/* Stats */}
               <div className="mt-6 pt-6 border-t border-gray-200">
-                <div className="grid grid-cols-3 gap-4">
-                  <div className="text-center">
-                    <div className="text-2xl font-bold text-primary-600">
-                      {orders.length || userProfile?.totalOrders || 0}
+                <div className="grid grid-cols-1 gap-4">
+                  {/* Total Bookings */}
+                  <div className="bg-primary-50 rounded-lg p-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-sm text-gray-600 mb-1">Total Bookings</div>
+                        <div className="text-3xl font-bold text-primary-600">
+                          {orders.length || 0}
+                        </div>
+                      </div>
+                      <ShoppingBag className="h-10 w-10 text-primary-600 opacity-50" />
                     </div>
-                    <div className="text-sm text-gray-600">Bookings</div>
                   </div>
-                  <div className="text-center">
-                    <div className="text-2xl font-bold text-green-600">
-                      ₹{userProfile?.totalSpent?.toLocaleString() || 0}
+
+                  {/* Latest/Upcoming Booking */}
+                  {orders.length > 0 && (() => {
+                    // Find the next upcoming order (only 'placed' status, with future date)
+                    const today = new Date();
+                    today.setHours(0, 0, 0, 0);
+                    
+                    const upcomingOrders = orders.filter(order => {
+                      // Only show bookings with 'placed' status (Booking Requested)
+                      if (order.status !== 'placed') {
+                        return false;
+                      }
+                      
+                      // Check if order has a future date
+                      if (!order.scheduling?.date) {
+                        return false;
+                      }
+                      
+                      try {
+                        const orderDate = new Date(order.scheduling.date);
+                        return orderDate >= today;
+                      } catch (e) {
+                        return false;
+                      }
+                    }).sort((a, b) => 
+                      new Date(a.scheduling.date).getTime() - new Date(b.scheduling.date).getTime()
+                    );
+                    
+                    // If no upcoming orders, show the most recent booking
+                    const displayOrder = upcomingOrders.length > 0 
+                      ? upcomingOrders[0] 
+                      : orders[0];
+                    const isUpcoming = upcomingOrders.length > 0;
+                    
+                    return (
+                      <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-lg p-4 border border-blue-100">
+                        <div className="text-sm font-semibold text-gray-700 mb-2 flex items-center">
+                          <Clock className="h-4 w-4 mr-2 text-blue-600" />
+                          {isUpcoming ? 'Upcoming Booking' : 'Latest Booking'}
+                        </div>
+                        <div className="space-y-2">
+                          <div className="font-medium text-gray-900 truncate">
+                            {displayOrder.items?.[0]?.name || 'Service'}
+                            {displayOrder.items?.length > 1 && ` +${displayOrder.items.length - 1} more`}
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                              displayOrder.status === 'completed'
+                                ? 'bg-green-100 text-green-800'
+                                : displayOrder.status === 'cancelled'
+                                ? 'bg-red-100 text-red-800'
+                                : 'bg-blue-100 text-blue-800'
+                            }`}>
+                              {displayOrder.status === 'completed' ? 'Completed' :
+                               displayOrder.status === 'cancelled' ? 'Cancelled' :
+                               'Booking Requested'}
+                            </span>
+                            <span className="text-sm text-gray-600">
+                              {displayOrder.scheduling?.date || 'Date not set'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* No Bookings Message */}
+                  {orders.length === 0 && (
+                    <div className="bg-gray-50 rounded-lg p-4 text-center border border-gray-200">
+                      <ShoppingBag className="h-10 w-10 text-gray-400 mx-auto mb-2" />
+                      <div className="text-sm text-gray-600">No bookings yet</div>
+                      <div className="text-xs text-gray-500 mt-1">Start booking services!</div>
                     </div>
-                    <div className="text-sm text-gray-600">Spent</div>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-2xl font-bold text-yellow-600">
-                      {userProfile?.averageRating?.toFixed(1) || '0.0'}★
-                    </div>
-                    <div className="text-sm text-gray-600">Rating</div>
-                  </div>
+                  )}
                 </div>
               </div>
             </motion.div>
@@ -1159,9 +1325,9 @@ export default function AccountPage() {
                     animate={{ opacity: 1, y: 0 }}
                     className="space-y-6"
                   >
-                    <div className="bg-white rounded-2xl shadow-lg p-8">
-                      <div className="flex justify-between items-center mb-6">
-                        <h2 className="text-2xl font-semibold">My Bookings</h2>
+                    <div className="bg-white rounded-2xl shadow-lg p-4 md:p-8">
+                      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-6">
+                        <h2 className="text-xl md:text-2xl font-semibold">My Bookings</h2>
                         <div className="text-sm text-gray-600">
                           Total: {orders.length} booking{orders.length !== 1 ? 's' : ''}
                         </div>
@@ -1190,70 +1356,101 @@ export default function AccountPage() {
                               key={order.id}
                               initial={{ opacity: 0 }}
                               animate={{ opacity: 1 }}
-                              className="border border-gray-200 rounded-lg p-6 hover:shadow-md transition-shadow"
+                              className="border border-gray-200 rounded-lg p-3 md:p-6 hover:shadow-md transition-shadow"
                             >
-                              <div className="flex justify-between items-start mb-4">
-                                <div>
-                                  <div className="flex items-center space-x-2 mb-2">
-                                    <h3 className="font-semibold text-lg">Order #{order.id.slice(-8)}</h3>
+                              <div className="flex flex-col md:flex-row md:justify-between md:items-start gap-3 mb-4">
+                                <div className="flex-1">
+                                  <div className="flex flex-wrap items-center gap-2 mb-2">
+                                    <h3 className="font-semibold text-base md:text-lg">Order #{order.id.slice(-8)}</h3>
                                     <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
                                       order.status === 'completed' ? 'bg-green-100 text-green-800' :
-                                      order.status === 'pending' ? 'bg-yellow-100 text-yellow-800' :
                                       order.status === 'cancelled' ? 'bg-red-100 text-red-800' :
+                                      order.status === 'pending' ? 'bg-yellow-100 text-yellow-800' :
                                       'bg-blue-100 text-blue-800'
                                     }`}>
-                                      {order.status.charAt(0).toUpperCase() + order.status.slice(1)}
+                                      {order.status === 'completed' ? 'Completed' :
+                                       order.status === 'cancelled' ? 'Cancelled' :
+                                       order.status === 'pending' ? 'Payment Pending' :
+                                       'Booking Requested'}
                                     </span>
+                                    {order.payment?.method === 'phonepe' && (
+                                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                                        order.payment?.status === 'completed' ? 'bg-green-100 text-green-800' :
+                                        order.payment?.status === 'failed' ? 'bg-red-100 text-red-800' :
+                                        'bg-yellow-100 text-yellow-800'
+                                      }`}>
+                                        {order.payment?.status === 'completed' ? '✓ Paid' :
+                                         order.payment?.status === 'failed' ? '✗ Payment Failed' :
+                                         '⏳ Payment Pending'}
+                                      </span>
+                                    )}
                                   </div>
-                                  <div className="flex items-center text-sm text-gray-600 space-x-4">
+                                  <div className="flex flex-col md:flex-row md:flex-wrap md:items-center text-xs md:text-sm text-gray-600 gap-2 md:gap-x-4">
                                     <div className="flex items-center">
-                                      <Clock className="h-4 w-4 mr-1" />
-                                      {new Date(order.createdAt).toLocaleDateString('en-US', {
-                                        year: 'numeric',
-                                        month: 'short',
-                                        day: 'numeric'
-                                      })}
+                                      <Clock className="h-3 w-3 md:h-4 md:w-4 mr-1 flex-shrink-0" />
+                                      <span className="truncate">
+                                        Booked: {order.createdAt ? new Date(order.createdAt).toLocaleString('en-US', {
+                                          year: 'numeric',
+                                          month: 'short',
+                                          day: 'numeric',
+                                          hour: '2-digit',
+                                          minute: '2-digit',
+                                          hour12: true
+                                        }) : 'N/A'}
+                                      </span>
                                     </div>
-                                    {order.scheduling && (
+                                    {order.scheduling && order.scheduling.date && order.scheduling.time && (
                                       <div className="flex items-center">
-                                        <Clock className="h-4 w-4 mr-1" />
-                                        Scheduled: {order.scheduling.date} at {order.scheduling.time}
+                                        <Clock className="h-3 w-3 md:h-4 md:w-4 mr-1 flex-shrink-0" />
+                                        <span className="truncate">Service: {order.scheduling.date} at {order.scheduling.time}</span>
                                       </div>
                                     )}
                                   </div>
                                 </div>
-                                <div className="text-right">
-                                  <div className="text-2xl font-bold text-gray-900">
+                                <div className="text-left md:text-right">
+                                  <div className="text-xl md:text-2xl font-bold text-gray-900">
                                     ₹{order.payment?.total?.toLocaleString() || '0'}
                                   </div>
-                                  <div className="text-sm text-gray-600">
+                                  <div className="text-xs md:text-sm text-gray-600">
                                     {order.payment?.method === 'card' ? 'Card' :
                                      order.payment?.method === 'upi' ? 'UPI' :
+                                     order.payment?.method === 'phonepe' ? 'PhonePe' :
                                      order.payment?.method === 'cod' ? 'Cash on Delivery' : 'N/A'}
                                   </div>
+                                  {order.payment?.method === 'phonepe' && (
+                                    <div className={`text-xs md:text-sm font-medium ${
+                                      order.payment?.status === 'completed' ? 'text-green-600' :
+                                      order.payment?.status === 'failed' ? 'text-red-600' :
+                                      'text-yellow-600'
+                                    }`}>
+                                      {order.payment?.status === 'completed' ? 'Payment Verified' :
+                                       order.payment?.status === 'failed' ? 'Payment Failed' :
+                                       'Payment Pending'}
+                                    </div>
+                                  )}
                                 </div>
                               </div>
 
                               {/* Order Items */}
-                              <div className="border-t border-gray-200 pt-4">
-                                <h4 className="font-medium text-gray-900 mb-3">Services</h4>
-                                <div className="space-y-3">
+                              <div className="border-t border-gray-200 pt-3 md:pt-4">
+                                <h4 className="font-medium text-gray-900 mb-2 md:mb-3 text-sm md:text-base">Services</h4>
+                                <div className="space-y-2 md:space-y-3">
                                   {order.items?.map((item: any, index: number) => (
-                                    <div key={index} className="flex items-center space-x-4">
+                                    <div key={index} className="flex items-center space-x-3 md:space-x-4">
                                       <img
                                         src={item.image || '/placeholder.jpg'}
                                         alt={item.name}
-                                        className="w-16 h-16 rounded-lg object-cover"
+                                        className="w-12 h-12 md:w-16 md:h-16 rounded-lg object-cover flex-shrink-0"
                                       />
-                                      <div className="flex-1">
-                                        <h5 className="font-medium text-gray-900">{item.name}</h5>
-                                        <div className="flex items-center space-x-4 text-sm text-gray-600">
+                                      <div className="flex-1 min-w-0">
+                                        <h5 className="font-medium text-gray-900 text-sm md:text-base truncate">{item.name}</h5>
+                                        <div className="flex flex-wrap items-center gap-2 md:gap-4 text-xs md:text-sm text-gray-600">
                                           <span>Qty: {item.quantity}</span>
                                           <span>₹{item.price?.toLocaleString()}</span>
-                                          {item.duration && <span>{item.duration}</span>}
+                                          {item.duration && <span className="hidden sm:inline">{item.duration}</span>}
                                         </div>
                                         {item.addons && item.addons.length > 0 && (
-                                          <div className="mt-1 text-xs text-gray-500">
+                                          <div className="mt-1 text-xs text-gray-500 truncate">
                                             Add-ons: {item.addons.map((addon: any) => addon.name).join(', ')}
                                           </div>
                                         )}
@@ -1265,14 +1462,14 @@ export default function AccountPage() {
 
                               {/* Address */}
                               {order.address && (
-                                <div className="border-t border-gray-200 pt-4 mt-4">
-                                  <h4 className="font-medium text-gray-900 mb-2">Service Address</h4>
-                                  <div className="flex items-start text-sm text-gray-600">
-                                    <MapPin className="h-4 w-4 mr-2 mt-0.5 flex-shrink-0" />
-                                    <div>
+                                <div className="border-t border-gray-200 pt-3 md:pt-4 mt-3 md:mt-4">
+                                  <h4 className="font-medium text-gray-900 mb-2 text-sm md:text-base">Service Address</h4>
+                                  <div className="flex items-start text-xs md:text-sm text-gray-600">
+                                    <MapPin className="h-3 w-3 md:h-4 md:w-4 mr-2 mt-0.5 flex-shrink-0" />
+                                    <div className="min-w-0">
                                       <p className="font-medium text-gray-900">{order.address.fullName}</p>
                                       <p>{order.address.phone}</p>
-                                      <p>
+                                      <p className="break-words">
                                         {[
                                           order.address.houseNumber,
                                           order.address.streetAddress,
@@ -1303,12 +1500,44 @@ export default function AccountPage() {
                                 </div>
                               </div>
 
-                              {/* Cancel Button */}
-                              {order.status !== 'cancelled' && order.status !== 'completed' && (
+                              {/* Action Buttons */}
+                              <div className="border-t border-gray-200 pt-4 mt-4">
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                  {/* Rebook Button */}
+                                  <button
+                                    onClick={() => handleRebook(order)}
+                                    className="flex items-center justify-center gap-2 px-4 py-2.5 bg-primary-50 text-primary-600 rounded-lg hover:bg-primary-100 transition-colors font-medium text-sm"
+                                  >
+                                    <RefreshCw className="h-4 w-4" />
+                                    Rebook
+                                  </button>
+
+                                  {/* Download Invoice Button */}
+                                  <button
+                                    onClick={() => handleDownloadInvoice(order)}
+                                    className="flex items-center justify-center gap-2 px-4 py-2.5 bg-green-50 text-green-600 rounded-lg hover:bg-green-100 transition-colors font-medium text-sm"
+                                  >
+                                    <Download className="h-4 w-4" />
+                                    Invoice
+                                  </button>
+
+                                  {/* Share Button */}
+                                  <button
+                                    onClick={() => handleShareOrder(order)}
+                                    className="flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 transition-colors font-medium text-sm"
+                                  >
+                                    <Share2 className="h-4 w-4" />
+                                    Share
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Cancel Button - Only show for "Booking Requested" status */}
+                              {(order.status === 'placed' || order.status === 'pending') && (
                                 <div className="border-t border-gray-200 pt-4 mt-4">
                                   <button
                                     onClick={() => handleCancelClick(order)}
-                                    className="w-full px-4 py-2 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors font-medium"
+                                    className="w-full px-4 py-2 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors font-medium text-sm md:text-base"
                                   >
                                     Cancel Booking
                                   </button>
@@ -1552,10 +1781,10 @@ export default function AccountPage() {
                 </button>
                 <button
                   onClick={handleConfirmCancellation}
-                  disabled={loading}
+                  disabled={cancelLoading}
                   className="flex-1 px-6 py-3 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {loading ? 'Cancelling...' : 'Confirm Cancellation'}
+                  {cancelLoading ? 'Cancelling...' : 'Confirm Cancellation'}
                 </button>
               </div>
             </div>

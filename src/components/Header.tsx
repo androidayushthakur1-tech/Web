@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Menu, X, Phone, Search, MapPin, User, ShoppingBag, LogOut, ChevronDown, UserCircle, Settings, Heart } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { getServiceSuggestions } from '../data/servicesData';
 import { useAuth } from '../contexts/AuthContext';
 import { useCart } from '../contexts/CartContext';
@@ -29,6 +30,23 @@ import logo from '../assets/images/logo.png';
       console.error('Logout failed:', error);
     }
   };
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (userDropdownRef.current && !userDropdownRef.current.contains(event.target as Node)) {
+        setShowUserDropdown(false);
+      }
+    };
+
+    if (showUserDropdown) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [showUserDropdown]);
 
   const navigation = [
     { name: 'Home', href: '/' },
@@ -120,24 +138,26 @@ import logo from '../assets/images/logo.png';
   return (
     <header className="bg-white shadow-lg sticky top-0 z-50">
       {/* Top Bar */}
-      <div className="bg-primary-600 text-white py-2">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center text-sm">
-            <div className="flex items-center space-x-4">
+      <div className="bg-primary-600 text-white py-1.5 md:py-2">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8">
+          <div className="flex justify-between items-center text-xs md:text-sm">
+            <div className="flex items-center space-x-2 md:space-x-4">
               <div className="flex items-center">
-                <Phone className="h-4 w-4 mr-2" />
-                <span>+91 7018401540</span>
+                <Phone className="h-3 w-3 md:h-4 md:w-4 mr-1 md:mr-2" />
+                <span className="hidden sm:inline">+91 7018401540</span>
+                <span className="sm:hidden">Call Us</span>
               </div>
               <div className="flex items-center">
-                <MapPin className="h-4 w-4 mr-2" />
-                <span className="flex items-center">
+                <MapPin className="h-3 w-3 md:h-4 md:w-4 mr-1 md:mr-2" />
+                <span className="flex items-center truncate max-w-[120px] sm:max-w-none">
                   {locationLoading ? (
                     <>
-                      <div className="animate-spin h-3 w-3 border border-white border-t-transparent rounded-full mr-1"></div>
-                      Detecting location...
+                      <div className="animate-spin h-2.5 w-2.5 md:h-3 md:w-3 border border-white border-t-transparent rounded-full mr-1"></div>
+                      <span className="hidden sm:inline">Detecting location...</span>
+                      <span className="sm:hidden">Finding...</span>
                     </>
                   ) : (
-                    userLocation
+                    <span className="truncate">{userLocation}</span>
                   )}
                 </span>
               </div>
@@ -233,8 +253,6 @@ import logo from '../assets/images/logo.png';
               <div 
                 className="relative" 
                 ref={userDropdownRef}
-                onMouseEnter={() => setShowUserDropdown(true)}
-                onMouseLeave={() => setShowUserDropdown(false)}
               >
                 <button
                   onClick={() => setShowUserDropdown(!showUserDropdown)}
@@ -308,9 +326,14 @@ import logo from '../assets/images/logo.png';
           {/* Mobile menu button */}
           <button
             onClick={() => setIsMenuOpen(!isMenuOpen)}
-            className="md:hidden p-2 text-gray-700 hover:text-primary-600"
+            className="md:hidden p-2 text-gray-700 hover:text-primary-600 transition-colors relative z-50"
           >
-            {isMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+            <motion.div
+              animate={{ rotate: isMenuOpen ? 90 : 0 }}
+              transition={{ duration: 0.3 }}
+            >
+              {isMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+            </motion.div>
           </button>
         </div>
 
@@ -356,92 +379,133 @@ import logo from '../assets/images/logo.png';
       </div>
 
       {/* Mobile Navigation Menu */}
-      {isMenuOpen && (
-        <div className="md:hidden bg-white border-t border-gray-200">
-          <div className="px-4 py-2 space-y-2">
-            {navigation.map((item) => (
-              <Link
-                key={item.name}
-                to={item.href}
-                onClick={() => setIsMenuOpen(false)}
-                className={`block px-3 py-2 text-base font-medium rounded-md ${
-                  location.pathname === item.href
-                    ? 'text-primary-600 bg-primary-50 font-bold'
-                    : 'text-gray-700 hover:text-primary-600 hover:bg-gray-50'
-                }`}
+      <AnimatePresence>
+        {isMenuOpen && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.3, ease: 'easeInOut' }}
+            className="md:hidden bg-gradient-to-br from-white via-primary-50/30 to-purple-50/30 border-t border-gray-200 shadow-lg overflow-hidden"
+          >
+            <div className="px-4 py-4 space-y-2">
+              {/* Navigation Links with staggered animation */}
+              {navigation.map((item, index) => (
+                <motion.div
+                  key={item.name}
+                  initial={{ opacity: 0, x: -20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: index * 0.1, duration: 0.3 }}
+                >
+                  <Link
+                    to={item.href}
+                    onClick={() => setIsMenuOpen(false)}
+                    className={`block px-4 py-3 text-base font-medium rounded-xl transition-all ${
+                      location.pathname === item.href
+                        ? 'text-white bg-gradient-to-r from-primary-600 to-purple-600 shadow-md transform scale-[1.02]'
+                        : 'text-gray-700 hover:text-primary-600 hover:bg-white/80 hover:shadow-sm'
+                    }`}
+                  >
+                    {item.name}
+                  </Link>
+                </motion.div>
+              ))}
+              
+              {/* User Section */}
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.4, duration: 0.3 }}
+                className="pt-4 space-y-3 border-t border-gray-200 mt-4"
               >
-                {item.name}
-              </Link>
-            ))}
-            <div className="pt-4 space-y-2">
-              {user ? (
-                <>
-                  <div className="px-4 py-3 bg-gray-50 rounded-lg border border-gray-200">
-                    <p className="text-sm font-semibold text-gray-900">{user.displayName || 'User'}</p>
-                    <p className="text-xs text-gray-500 truncate">{user.email}</p>
-                  </div>
-                  <Link
-                    to="/account?tab=profile"
-                    onClick={() => setIsMenuOpen(false)}
-                    className="flex items-center px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg"
-                  >
-                    <UserCircle className="h-5 w-5 mr-3" />
-                    My Profile
-                  </Link>
-                  <Link
-                    to="/account?tab=orders"
-                    onClick={() => setIsMenuOpen(false)}
-                    className="flex items-center px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg"
-                  >
-                    <ShoppingBag className="h-5 w-5 mr-3" />
-                    My Bookings
-                  </Link>
-                  <Link
-                    to="/cart"
-                    onClick={() => setIsMenuOpen(false)}
-                    className="flex items-center px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg relative"
-                  >
-                    <ShoppingBag className="h-5 w-5 mr-3" />
-                    Cart
-                    {cartCount > 0 && (
-                      <span className="ml-auto bg-red-500 text-white text-xs rounded-full px-2 py-1">
-                        {cartCount}
-                      </span>
-                    )}
-                  </Link>
-                  <button
-                    onClick={() => {
-                      setIsMenuOpen(false);
-                      handleLogout();
-                    }}
-                    className="flex items-center w-full px-4 py-2 text-red-600 hover:bg-red-50 rounded-lg"
-                  >
-                    <LogOut className="h-5 w-5 mr-3" />
-                    Logout
-                  </button>
-                </>
-              ) : (
-                <>
-                  <Link
-                    to="/login"
-                    onClick={() => setIsMenuOpen(false)}
-                    className="block bg-primary-600 text-white text-center px-4 py-2 rounded-lg hover:bg-primary-700 transition-colors font-medium"
-                  >
-                    Login
-                  </Link>
-                  <Link
-                    to="/signup"
-                    onClick={() => setIsMenuOpen(false)}
-                    className="block bg-gray-100 text-gray-700 text-center px-4 py-2 rounded-lg hover:bg-gray-200 transition-colors"
-                  >
-                    Sign Up
-                  </Link>
-                </>
-              )}
+                {user ? (
+                  <>
+                    <div className="px-4 py-4 bg-gradient-to-br from-primary-500 to-purple-600 rounded-xl shadow-lg text-white">
+                      <div className="flex items-center space-x-3">
+                        <div className="bg-white/20 backdrop-blur-sm p-2 rounded-full">
+                          <UserCircle className="h-6 w-6 text-white" />
+                        </div>
+                        <div className="flex-1">
+                          <p className="text-sm font-bold">{user.displayName || 'User'}</p>
+                          <p className="text-xs text-white/80 truncate">{user.email}</p>
+                        </div>
+                      </div>
+                    </div>
+                    
+                    <Link
+                      to="/account?tab=profile"
+                      onClick={() => setIsMenuOpen(false)}
+                      className="flex items-center px-4 py-3 text-gray-700 hover:bg-white/80 rounded-xl transition-all hover:shadow-sm group"
+                    >
+                      <div className="bg-primary-100 p-2 rounded-lg mr-3 group-hover:bg-primary-200 transition-colors">
+                        <UserCircle className="h-5 w-5 text-primary-600" />
+                      </div>
+                      <span className="font-medium">My Profile</span>
+                    </Link>
+                    
+                    <Link
+                      to="/account?tab=orders"
+                      onClick={() => setIsMenuOpen(false)}
+                      className="flex items-center px-4 py-3 text-gray-700 hover:bg-white/80 rounded-xl transition-all hover:shadow-sm group"
+                    >
+                      <div className="bg-purple-100 p-2 rounded-lg mr-3 group-hover:bg-purple-200 transition-colors">
+                        <ShoppingBag className="h-5 w-5 text-purple-600" />
+                      </div>
+                      <span className="font-medium">My Bookings</span>
+                    </Link>
+                    
+                    <Link
+                      to="/cart"
+                      onClick={() => setIsMenuOpen(false)}
+                      className="flex items-center px-4 py-3 text-gray-700 hover:bg-white/80 rounded-xl transition-all hover:shadow-sm group relative"
+                    >
+                      <div className="bg-blue-100 p-2 rounded-lg mr-3 group-hover:bg-blue-200 transition-colors">
+                        <ShoppingBag className="h-5 w-5 text-blue-600" />
+                      </div>
+                      <span className="font-medium">Cart</span>
+                      {cartCount > 0 && (
+                        <span className="ml-auto bg-gradient-to-r from-red-500 to-pink-500 text-white text-xs rounded-full px-3 py-1 font-bold shadow-md">
+                          {cartCount}
+                        </span>
+                      )}
+                    </Link>
+                    
+                    <button
+                      onClick={() => {
+                        setIsMenuOpen(false);
+                        handleLogout();
+                      }}
+                      className="flex items-center w-full px-4 py-3 text-red-600 hover:bg-red-50 rounded-xl transition-all hover:shadow-sm group"
+                    >
+                      <div className="bg-red-100 p-2 rounded-lg mr-3 group-hover:bg-red-200 transition-colors">
+                        <LogOut className="h-5 w-5 text-red-600" />
+                      </div>
+                      <span className="font-medium">Logout</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <Link
+                      to="/login"
+                      onClick={() => setIsMenuOpen(false)}
+                      className="block bg-gradient-to-r from-primary-600 to-purple-600 text-white text-center px-4 py-3 rounded-xl hover:from-primary-700 hover:to-purple-700 transition-all shadow-md hover:shadow-lg transform hover:scale-[1.02] font-medium"
+                    >
+                      Login
+                    </Link>
+                    <Link
+                      to="/signup"
+                      onClick={() => setIsMenuOpen(false)}
+                      className="block bg-white border-2 border-primary-600 text-primary-600 text-center px-4 py-3 rounded-xl hover:bg-primary-50 transition-all shadow-sm hover:shadow-md transform hover:scale-[1.02] font-medium"
+                    >
+                      Sign Up
+                    </Link>
+                  </>
+                )}
+              </motion.div>
             </div>
-          </div>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   );
 }

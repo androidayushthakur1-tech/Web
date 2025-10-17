@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useCart } from '../contexts/CartContext';
+import { ReviewsList } from '../components/ReviewSystem';
 import { 
   Star, 
   Clock, 
@@ -17,7 +18,8 @@ import {
   CheckCircle,
   AlertCircle,
   ArrowLeft,
-  Package 
+  Package,
+  Calendar
 } from 'lucide-react';
 
 interface BookingDetails {
@@ -143,7 +145,7 @@ export default function ServiceDetailPage() {
           id: 'eye-treatment',
           name: 'Eye Treatment',
           description: 'Specialized under-eye treatment for dark circles and puffiness',
-          price: 5,
+          price: 199,
           duration: '15 min',
           popular: true
         },
@@ -151,7 +153,7 @@ export default function ServiceDetailPage() {
           id: 'neck-treatment',
           name: 'Neck & Décolletage Care',
           description: 'Anti-aging treatment for neck and chest area',
-          price: 5,
+          price: 299,
           duration: '20 min'
         }
       ]
@@ -635,7 +637,7 @@ export default function ServiceDetailPage() {
 
   const [showValidationToast, setShowValidationToast] = useState(false);
 
-  const handleBooking = (type: 'book' | 'cart') => {
+  const handleBooking = (type: 'book' | 'cart' | 'checkout') => {
     // Validate required fields
     if (!selectedDate || !selectedTime) {
       setToastType('error');
@@ -691,12 +693,19 @@ export default function ServiceDetailPage() {
       // Add to cart using context
       addToCart(cartItem);
       
-      // Redirect to cart page
+      // Show success message
+      setToastType('success');
+      setToastMessage('Service added to cart successfully!');
+      setShowToast(true);
+      setTimeout(() => setShowToast(false), 3000);
+      
+      // Don't redirect, just stay on the page
+    } else if (type === 'checkout' || type === 'book') {
+      // Add to cart first
+      addToCart(cartItem);
+      
+      // Redirect to cart page instead of checkout
       navigate('/cart');
-    } else {
-      // Proceed to checkout
-      localStorage.setItem('checkoutItem', JSON.stringify(cartItem));
-      navigate('/checkout');
     }
   };
 
@@ -737,61 +746,60 @@ export default function ServiceDetailPage() {
         </motion.div>
       )}
 
-      <div className="max-w-7xl mx-auto px-4 py-8">
-        <div className="mb-6">
+      <div className="max-w-7xl mx-auto px-3 md:px-4 py-4 md:py-8">
+        <div className="mb-4 md:mb-6">
           <button
             onClick={() => navigate(-1)}
-            className="flex items-center text-gray-600 hover:text-gray-900"
+            className="flex items-center text-gray-600 hover:text-gray-900 text-sm md:text-base"
           >
             <ArrowLeft className="h-4 w-4 mr-1" />
             Back to Services
           </button>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-6 lg:gap-8">
           {/* Left Column */}
           <div className="lg:col-span-2">
-            <div className="bg-white rounded-2xl shadow-sm overflow-hidden mb-8">
+                        <div className="bg-white rounded-xl md:rounded-2xl shadow-sm overflow-hidden mb-4 md:mb-8">
               <img
                 src={service.images[0]}
                 alt={service.name}
-                className="w-full h-96 object-cover"
+                className="w-full h-48 sm:h-64 md:h-80 lg:h-96 object-cover"
               />
             </div>
 
-            <div className="bg-white rounded-2xl shadow-sm p-8 mb-8">
-              <div className="flex justify-between items-start mb-6">
-                <div>
-                  <h1 className="text-3xl font-bold text-gray-900 mb-2">{service.name}</h1>
-                  <div className="flex items-center space-x-4 text-sm text-gray-600">
+            <div className="bg-white rounded-xl md:rounded-2xl shadow-sm p-4 md:p-6">
+              <div className="flex flex-col md:flex-row md:justify-between md:items-start mb-4 md:mb-6 space-y-3 md:space-y-0">
+                <div className="flex-1">
+                  <h1 className="text-xl md:text-2xl lg:text-3xl font-bold text-gray-900 mb-2 md:mb-3">{service.name}</h1>
+                  <div className="flex flex-wrap items-center gap-2 md:gap-3 lg:gap-4 text-xs md:text-sm text-gray-600">
                     <div className="flex items-center space-x-1">
-                      <Star className="h-4 w-4 text-yellow-400 fill-current" />
-                      <span className="font-medium">{service.rating}</span>
-                      <span>({service.reviewCount} reviews)</span>
+                      <Star className="h-3.5 w-3.5 md:h-4 md:w-4 text-yellow-400 fill-current" />
+                      <span>{service.rating}</span>
                     </div>
                     <div className="flex items-center space-x-1">
-                      <Clock className="h-4 w-4" />
+                      <Clock className="h-3.5 w-3.5 md:h-4 md:w-4" />
                       <span>{service.duration}</span>
                     </div>
                     <div className="flex items-center space-x-1">
-                      <MapPin className="h-4 w-4" />
-                      <span>{service.location}</span>
+                      <MapPin className="h-3.5 w-3.5 md:h-4 md:w-4" />
+                      <span className="truncate max-w-[150px] sm:max-w-none">{service.location}</span>
                     </div>
                   </div>
                 </div>
-                <div className="text-right">
-                  <div className="text-3xl font-bold text-primary-600">₹{service.price}</div>
+                <div className="flex flex-col items-start md:items-end bg-primary-50 md:bg-transparent p-3 md:p-0 rounded-lg md:rounded-none -mx-4 md:mx-0">
+                  <div className="text-xl md:text-2xl lg:text-3xl font-bold text-primary-600">₹{service.price}</div>
                   {service.originalPrice && (
-                    <div className="text-lg text-gray-400 line-through">₹{service.originalPrice}</div>
+                    <div className="text-sm md:text-base lg:text-lg text-gray-400 line-through">₹{service.originalPrice}</div>
                   )}
                   {service.discount && (
-                    <div className="text-sm text-green-600 font-semibold">{service.discount}% OFF</div>
+                    <div className="text-xs md:text-sm text-green-600 font-semibold">{service.discount}% OFF</div>
                   )}
                 </div>
               </div>
 
-              <div className="border-b border-gray-200 mb-6">
-                <nav className="-mb-px flex space-x-8">
+              <div className="border-b border-gray-200 mb-4 md:mb-6">
+                <nav className="-mb-px flex space-x-4 md:space-x-8">
                   {[
                     { id: 'overview', name: 'Overview' },
                     { id: 'details', name: 'What\'s Included' }
@@ -799,7 +807,7 @@ export default function ServiceDetailPage() {
                     <button
                       key={tab.id}
                       onClick={() => setActiveTab(tab.id)}
-                      className={`py-2 px-1 border-b-2 font-medium text-sm ${
+                      className={`py-2 px-1 border-b-2 font-medium text-xs md:text-sm ${
                         activeTab === tab.id
                           ? 'border-primary-500 text-primary-600'
                           : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
@@ -812,33 +820,33 @@ export default function ServiceDetailPage() {
               </div>
 
               {activeTab === 'overview' && (
-                <div className="space-y-6">
-                  <p className="text-gray-700 leading-relaxed">{service.longDescription}</p>
+                <div className="space-y-4 md:space-y-6">
+                  <p className="text-gray-700 leading-relaxed text-sm md:text-base">{service.longDescription}</p>
                   
                   <div>
-                    <h3 className="text-lg font-semibold text-gray-900 mb-3">Key Features</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <h3 className="text-base md:text-lg font-semibold text-gray-900 mb-2 md:mb-3">Key Features</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 md:gap-3">
                       {service.features.map((feature, index) => (
                         <div key={index} className="flex items-center space-x-2">
-                          <CheckCircle className="h-5 w-5 text-green-500" />
-                          <span className="text-gray-700">{feature}</span>
+                          <CheckCircle className="h-4 w-4 md:h-5 md:w-5 text-green-500 flex-shrink-0" />
+                          <span className="text-gray-700 text-sm md:text-base">{feature}</span>
                         </div>
                       ))}
                     </div>
                   </div>
 
-                  <div className="flex items-center space-x-6 pt-4 border-t">
-                    <div className="flex items-center space-x-2">
-                      <Shield className="h-5 w-5 text-blue-500" />
-                      <span className="text-sm text-gray-600">100% Satisfaction Guaranteed</span>
+                  <div className="flex flex-wrap items-center gap-3 md:gap-4 pt-3 md:pt-4 border-t">
+                    <div className="flex items-center space-x-1.5 md:space-x-2">
+                      <Shield className="h-4 w-4 md:h-5 md:w-5 text-primary-500" />
+                      <span className="text-xs md:text-sm text-gray-600">100% Guaranteed</span>
                     </div>
-                    <div className="flex items-center space-x-2">
-                      <Award className="h-5 w-5 text-purple-500" />
-                      <span className="text-sm text-gray-600">Certified Professional</span>
+                    <div className="flex items-center space-x-1.5 md:space-x-2">
+                      <Award className="h-4 w-4 md:h-5 md:w-5 text-purple-500" />
+                      <span className="text-xs md:text-sm text-gray-600">Certified Pro</span>
                     </div>
-                    <div className="flex items-center space-x-2">
-                      <Users className="h-5 w-5 text-green-500" />
-                      <span className="text-sm text-gray-600">500+ Happy Customers</span>
+                    <div className="flex items-center space-x-1.5 md:space-x-2">
+                      <Users className="h-4 w-4 md:h-5 md:w-5 text-green-500" />
+                      <span className="text-xs md:text-sm text-gray-600">500+ Happy Customers</span>
                     </div>
                   </div>
                 </div>
@@ -846,12 +854,12 @@ export default function ServiceDetailPage() {
 
               {activeTab === 'details' && (
                 <div>
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4">What's Included</h3>
-                  <div className="space-y-3">
+                  <h3 className="text-base md:text-lg font-semibold text-gray-900 mb-3 md:mb-4">What's Included</h3>
+                  <div className="space-y-2 md:space-y-3">
                     {service.includes.map((item, index) => (
-                      <div key={index} className="flex items-center space-x-3">
-                        <CheckCircle className="h-5 w-5 text-green-500 flex-shrink-0" />
-                        <span className="text-gray-700">{item}</span>
+                      <div key={index} className="flex items-center space-x-2 md:space-x-3">
+                        <CheckCircle className="h-4 w-4 md:h-5 md:w-5 text-green-500 flex-shrink-0" />
+                        <span className="text-gray-700 text-sm md:text-base">{item}</span>
                       </div>
                     ))}
                   </div>
@@ -860,13 +868,13 @@ export default function ServiceDetailPage() {
             </div>
 
             {service.hasAddons && (
-              <div className="bg-white rounded-2xl shadow-sm p-8">
-                <div className="flex items-center space-x-2 mb-6">
-                  <Package className="h-6 w-6 text-primary-600" />
-                  <h2 className="text-2xl font-bold text-gray-900">Available Add-ons</h2>
+              <div className="bg-white rounded-xl md:rounded-2xl shadow-sm p-4 md:p-6 lg:p-8">
+                <div className="flex items-center space-x-2 mb-4 md:mb-6">
+                  <Package className="h-5 w-5 md:h-6 md:w-6 text-primary-600" />
+                  <h2 className="text-lg md:text-xl lg:text-2xl font-bold text-gray-900">Available Add-ons</h2>
                 </div>
                 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
                   {addons.map(addon => (
                     <div
                       key={addon.id}
@@ -917,17 +925,17 @@ export default function ServiceDetailPage() {
 
           {/* Right Column */}
           <div className="lg:col-span-1">
-            <div className="bg-white rounded-2xl shadow-sm p-8 sticky top-8">
-              <h2 className="text-2xl font-bold text-gray-900 mb-6">Book This Service</h2>
+            <div className="bg-white rounded-xl md:rounded-2xl shadow-sm p-4 md:p-6 lg:p-8 lg:sticky lg:top-8">
+              <h2 className="text-xl md:text-2xl font-bold text-gray-900 mb-4 md:mb-6">Book This Service</h2>
               
               {!user ? (
-                <div className="text-center py-6">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-3">Please Login First</h3>
-                  <p className="text-gray-600 mb-4">You need to be logged in to book this service</p>
+                <div className="text-center py-4 md:py-6">
+                  <h3 className="text-base md:text-lg font-semibold text-gray-900 mb-2 md:mb-3">Please Login First</h3>
+                  <p className="text-sm md:text-base text-gray-600 mb-3 md:mb-4">You need to be logged in to book this service</p>
                   <Link
                     to="/login"
                     state={{ returnPath: location.pathname }}
-                    className="inline-block bg-primary-600 text-white px-6 py-2 rounded-lg hover:bg-primary-700 transition-colors"
+                    className="inline-block bg-primary-600 text-white px-5 py-2 md:px-6 md:py-2.5 rounded-lg hover:bg-primary-700 transition-colors text-sm md:text-base"
                   >
                     Login / Sign Up
                   </Link>
@@ -935,31 +943,31 @@ export default function ServiceDetailPage() {
               ) : (
                 <>
                 {/* Number of People */}
-                <div className="mb-6">
-                  <label className="block text-base font-semibold text-primary-700 mb-3">
+                <div className="mb-4 md:mb-6">
+                  <label className="block text-sm md:text-base font-semibold text-primary-700 mb-2 md:mb-3">
                     Number of People
                   </label>
-                <div className="flex items-center space-x-4">
+                <div className="flex items-center space-x-3 md:space-x-4">
                   <button
                     onClick={() => setQuantity(Math.max(1, quantity - 1))}
                     className="p-2 border border-gray-300 rounded-lg hover:border-primary-300"
                   >
-                    <Minus className="h-4 w-4" />
+                    <Minus className="h-3.5 w-3.5 md:h-4 md:w-4" />
                   </button>
-                  <span className="text-lg font-semibold px-4">{quantity}</span>
+                  <span className="text-base md:text-lg font-semibold px-3 md:px-4">{quantity}</span>
                   <button
                     onClick={() => setQuantity(quantity + 1)}
                     className="p-2 border border-gray-300 rounded-lg hover:border-primary-300"
                   >
-                    <Plus className="h-4 w-4" />
+                    <Plus className="h-3.5 w-3.5 md:h-4 md:w-4" />
                   </button>
                 </div>
               </div>
 
               {/* Date Selection */}
-              <div className="mb-6">
-                <label className="block text-base font-semibold text-primary-700 mb-3">
-                  Select Date
+              <div className="mb-4 md:mb-6">
+                <label className="block text-sm md:text-base font-semibold text-primary-700 mb-2 md:mb-3">
+                  Select Date *
                 </label>
                 <div className="relative">
                   <input
@@ -967,25 +975,29 @@ export default function ServiceDetailPage() {
                     value={selectedDate}
                     onChange={(e) => setSelectedDate(e.target.value)}
                     min={new Date().toISOString().split('T')[0]}
-                    placeholder="mm / dd / yyyy"
-                    className="w-full px-4 py-3 border-2 border-primary-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-gray-800 bg-white appearance-none cursor-pointer"
+                    required
+                    className="w-full px-3 py-3 md:px-4 md:py-3.5 pr-3 md:pr-4 border-2 border-primary-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-gray-900 bg-white cursor-pointer text-sm md:text-base font-semibold"
                     style={{
                       colorScheme: 'light'
                     }}
                   />
                 </div>
+                {!selectedDate && (
+                  <p className="text-xs text-gray-500 mt-1">Please select your preferred service date</p>
+                )}
               </div>
 
               {/* Time Selection */}
-              <div className="mb-6">
-                <label className="block text-base font-semibold text-primary-700 mb-3">
-                  Select Time
+              <div className="mb-4 md:mb-6">
+                <label className="block text-sm md:text-base font-semibold text-primary-700 mb-2 md:mb-3">
+                  Select Time *
                 </label>
                 <div className="relative">
                   <select
                     value={selectedTime}
                     onChange={(e) => setSelectedTime(e.target.value)}
-                    className="w-full px-4 py-3 border-2 border-primary-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-gray-800 bg-white appearance-none cursor-pointer"
+                    required
+                    className="w-full px-3 py-3 md:px-4 md:py-3.5 border-2 border-primary-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-gray-900 bg-white appearance-none cursor-pointer text-base md:text-lg font-medium"
                   >
                     <option value="">Choose a time</option>
                     <option value="09:00">9:00 AM</option>
@@ -995,7 +1007,7 @@ export default function ServiceDetailPage() {
                     <option value="15:00">3:00 PM</option>
                     <option value="16:00">4:00 PM</option>
                   </select>
-                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-700">
+                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-primary-600">
                     <svg className="fill-current h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
                       <path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" />
                     </svg>
@@ -1040,10 +1052,16 @@ export default function ServiceDetailPage() {
               {/* Booking Actions */}
               <div className="space-y-3">
                 <button 
-                  onClick={() => handleBooking('cart')}
+                  onClick={() => handleBooking('checkout')}
                   className="w-full bg-primary-600 text-white py-3 rounded-lg hover:bg-primary-700 transition-colors font-semibold"
                 >
                   Buy Now
+                </button>
+                <button 
+                  onClick={() => handleBooking('cart')}
+                  className="w-full bg-white text-primary-600 border-2 border-primary-600 py-3 rounded-lg hover:bg-primary-50 transition-colors font-semibold"
+                >
+                  Add to Cart
                 </button>
               </div>
               </>
@@ -1070,6 +1088,12 @@ export default function ServiceDetailPage() {
                 </div>
               </div>
             </div>
+          </div>
+
+          {/* Customer Reviews Section */}
+          <div className="bg-white rounded-xl shadow-sm p-6 md:p-8">
+            <h2 className="text-2xl font-bold text-gray-900 mb-6">Customer Reviews</h2>
+            <ReviewsList serviceId={service.id} limit={10} />
           </div>
         </div>
       </div>

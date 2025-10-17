@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CreditCard, Clock, Shield, CheckCircle, Save, Smartphone } from 'lucide-react';
+import { CreditCard, Clock, Shield, CheckCircle, Save, Smartphone, X, MapPin, AlertCircle } from 'lucide-react';
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 
 // Firebase/Auth
@@ -20,6 +20,9 @@ import { sendOrderEmails } from '../utils/emailService';
 
 // PhonePe Payment Service
 import PhonePeService from '../utils/phonepeService';
+
+// Order ID Generator
+import { generateSequentialOrderId } from '../utils/orderIdGenerator';
 
 // Basic types
 type PaymentMethod = 'card' | 'upi' | 'cod' | 'phonepe';
@@ -84,6 +87,7 @@ interface AddOn {
 interface OrderData {
   userId: string;
   items: CartItem[];
+  tags?: string[]; // Service categories/tags extracted from items
   address: Omit<UserDetails, 'preferredDate' | 'preferredTime'>;
   scheduling: {
     date: string;
@@ -96,7 +100,7 @@ interface OrderData {
     tax: number;
     total: number;
   };
-  status: 'pending';
+  status: 'placed' | 'cancelled' | 'completed';
   createdAt: string;
 }
 
@@ -172,6 +176,19 @@ function CheckoutPage() {
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   
+  // Promo code state
+  const [promoCode, setPromoCode] = useState('');
+  const [appliedPromo, setAppliedPromo] = useState<{ code: string; discount: number } | null>(null);
+  const [promoError, setPromoError] = useState('');
+  
+  // Available promo codes
+  const promoCodes = {
+    'RAPS10': { discount: 10, type: 'percentage' as const },
+    'RAPS50': { discount: 50, type: 'flat' as const },
+    'WELCOME': { discount: 15, type: 'percentage' as const },
+    'FIRST100': { discount: 100, type: 'flat' as const },
+  };
+  
   // Form data state
   const [formData, setFormData] = useState<FormData>({
     fullName: '',
@@ -195,8 +212,41 @@ function CheckoutPage() {
     preferredTime: '',
   });
 
+  // Prevent accidental navigation away from checkout only for PhonePe payment gateway
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      // Only show warning when navigating to PhonePe payment
+      if (formData.paymentMethod === 'phonepe' && orderPlaced && !window.location.href.includes('phonepe')) {
+        e.preventDefault();
+        e.returnValue = 'Payment is being processed. Please wait...';
+        return e.returnValue;
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [orderPlaced, formData.paymentMethod]);
+
   // Calculate order totals
-  const { subtotal, tax, total } = calculateTotals(cart.cartItems);
+  const totalsData = calculateTotals(cart.cartItems);
+  let subtotal = totalsData.subtotal;
+  let tax = totalsData.tax;
+  let discount = 0;
+  
+  // Apply promo code discount
+  if (appliedPromo) {
+    if (appliedPromo.discount <= 100 && appliedPromo.discount > 0) {
+      // Percentage discount
+      discount = Math.round(subtotal * (appliedPromo.discount / 100));
+    } else {
+      // Flat discount
+      discount = appliedPromo.discount;
+    }
+    // Ensure discount doesn't exceed subtotal
+    discount = Math.min(discount, subtotal);
+  }
+  
+  const total = subtotal - discount + tax;
 
   // Fetch user details from Firestore on component mount
   useEffect(() => {
@@ -259,35 +309,67 @@ function CheckoutPage() {
     fetchUserDetails();
   }, [auth.user, auth.loading, navigate]);
 
-  // Populate date and time from cart items
+  // Populate date and time from cart items (only on initial load)
   useEffect(() => {
     console.log('Cart items in checkout:', cart.cartItems);
     
     if (cart.cartItems && cart.cartItems.length > 0) {
-      // Get date and time from the first cart item
-      const firstItem = cart.cartItems[0];
-      console.log('First cart item:', firstItem);
-      console.log('Cart item date:', firstItem.date);
-      console.log('Cart item time:', firstItem.time);
-      
-      // Use exact time from cart (no conversion needed)
+      // Only set date/time if they are currently empty (initial load)
+      // This prevents overwriting user's manual changes in Step 2
       setFormData(prev => {
-        const newData = {
-          ...prev,
-          preferredDate: firstItem.date || '',
-          preferredTime: firstItem.time || '',
-        };
-        console.log('Updated form data with:', { preferredDate: newData.preferredDate, preferredTime: newData.preferredTime });
-        return newData;
+        // Only update if date/time are not already set
+        if (!prev.preferredDate || !prev.preferredTime) {
+          const firstItem = cart.cartItems[0];
+          console.log('Setting initial date/time from cart item:', firstItem.date, firstItem.time);
+          
+          return {
+            ...prev,
+            preferredDate: firstItem.date || '',
+            preferredTime: firstItem.time || '',
+          };
+        }
+        // If date/time already set, don't override user's changes
+        return prev;
       });
     }
-  }, [cart.cartItems]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Run only once on mount
 
   // Show toast message helper
   const showToastMessage = (message: string, type: 'success' | 'error') => {
     setToastMessage(message);
     setToastType(type);
     setShowToast(true);
+  };
+
+  // Handle promo code application
+  const handleApplyPromo = () => {
+    const code = promoCode.toUpperCase();
+    const promo = promoCodes[code as keyof typeof promoCodes];
+    
+    if (promo) {
+      let discountAmount = 0;
+      if (promo.type === 'percentage') {
+        discountAmount = promo.discount;
+      } else {
+        discountAmount = promo.discount;
+      }
+      
+      setAppliedPromo({ code, discount: promo.discount });
+      setPromoError('');
+      showToastMessage(`Promo code "${code}" applied successfully!`, 'success');
+    } else {
+      setPromoError('Invalid promo code');
+      showToastMessage('Invalid promo code', 'error');
+    }
+  };
+
+  // Handle promo code removal
+  const handleRemovePromo = () => {
+    setAppliedPromo(null);
+    setPromoCode('');
+    setPromoError('');
+    showToastMessage('Promo code removed', 'success');
   };
 
   // Handle input changes
@@ -384,23 +466,83 @@ function CheckoutPage() {
       setIsProcessingPayment(true);
       showToastMessage('Initiating PhonePe payment...', 'success');
 
+      // Generate sequential order ID
+      const orderId = await generateSequentialOrderId();
+      console.log('Generated sequential order ID:', orderId);
+      
+      // Extract unique categories/tags from cart items
+      const tags = Array.from(new Set(
+        cart.cartItems
+          .map(item => item.category)
+          .filter(Boolean)
+      )) as string[];
+
+      // Prepare order data
+      const phonepeOrderData: any = {
+        userId: auth.user.uid,
+        items: cart.cartItems,
+        ...(tags.length > 0 && { tags }), // Only include tags field if tags exist
+        address: {
+          fullName: formData.fullName,
+          phone: formData.phone,
+          email: formData.email,
+          houseNumber: formData.houseNumber || '',
+          landmark: formData.landmark || '',
+          streetAddress: formData.streetAddress || '',
+          city: formData.city || '',
+          state: formData.state || '',
+          country: formData.country || 'India',
+          pincode: formData.pincode || '',
+          address: formData.address || '',
+        },
+        scheduling: {
+          date: formData.preferredDate,
+          time: formData.preferredTime,
+        },
+        payment: {
+          method: 'phonepe',
+          status: 'pending', // Will be updated after payment verification
+          subtotal,
+          tax,
+          total,
+        },
+        status: 'pending', // Will be updated to 'placed' after payment success
+        createdAt: new Date().toISOString(),
+      };
+
+      // Save order to Firestore BEFORE redirecting to PhonePe
+      console.log('Creating PhonePe order in Firestore...');
+      const orderRef = doc(db, 'orders', orderId);
+      await setDoc(orderRef, phonepeOrderData);
+      console.log('✅ PhonePe order created with ID:', orderId);
+
       // Initiate PhonePe payment
       const paymentResponse = await PhonePeService.initiatePayment({
-        orderId: `${auth.user.uid}_${Date.now()}`,
+        orderId,
         amount: total,
         customerName: formData.fullName,
         customerEmail: formData.email,
         customerPhone: formData.phone,
+        userId: auth.user.uid,
+        orderData: phonepeOrderData, // Send full order data
       });
 
       if (paymentResponse.success) {
         const redirectUrl = PhonePeService.getRedirectUrl(paymentResponse);
         
         if (redirectUrl) {
+          // Extract unique categories/tags from cart items
+          const tags = Array.from(new Set(
+            cart.cartItems
+              .map(item => item.category)
+              .filter(Boolean)
+          )) as string[];
+
           // Save order data to localStorage before redirect
-          const orderData = {
+          const orderData: any = {
             userId: auth.user.uid,
             items: cart.cartItems,
+            ...(tags.length > 0 && { tags }), // Only include tags field if tags exist
             address: {
               fullName: formData.fullName,
               phone: formData.phone,
@@ -429,7 +571,11 @@ function CheckoutPage() {
             createdAt: new Date().toISOString(),
           };
           
+          // Store both order data and orderId
           localStorage.setItem('pendingOrderData', JSON.stringify(orderData));
+          localStorage.setItem('pendingOrderId', orderId);
+          
+          console.log('PhonePe: Stored orderId in localStorage:', orderId);
           
           // Redirect to PhonePe payment page
           window.location.href = redirectUrl;
@@ -461,12 +607,13 @@ function CheckoutPage() {
     }
 
     // If PhonePe payment, initiate payment first
+    // Note: PhonePe Cloud Function will create the order, so we don't create it here
     if (formData.paymentMethod === 'phonepe') {
       await handlePhonePePayment();
       return;
     }
 
-    // For other payment methods, continue with regular order placement
+    // For COD and other payment methods, continue with regular order placement
     try {
       setIsSaving(true);
 
@@ -491,10 +638,18 @@ function CheckoutPage() {
         return;
       }
 
+      // Extract unique categories/tags from cart items
+      const tags = Array.from(new Set(
+        cart.cartItems
+          .map(item => item.category)
+          .filter(Boolean)
+      )) as string[];
+
       // Create order data
       const orderData: OrderData = {
         userId: auth.user.uid,
         items: cart.cartItems,
+        ...(tags.length > 0 && { tags }), // Only include tags field if tags exist
         address: {
           fullName: formData.fullName,
           phone: formData.phone,
@@ -514,12 +669,12 @@ function CheckoutPage() {
         },
         payment: {
           method: formData.paymentMethod,
-          status: 'pending',
+          status: 'completed',
           subtotal,
           tax,
           total,
         },
-        status: 'pending',
+        status: 'placed',
         createdAt: new Date().toISOString(),
       };
 
@@ -533,8 +688,8 @@ function CheckoutPage() {
 
       // Save order to Firestore
       console.log('Saving order to Firestore...');
-      const orderId = `${auth.user.uid}_${Date.now()}`;
-      console.log('Order ID:', orderId);
+      const orderId = await generateSequentialOrderId();
+      console.log('Generated sequential order ID:', orderId);
       const orderRef = doc(db, 'orders', orderId);
       
       await setDoc(orderRef, orderData);
@@ -542,14 +697,19 @@ function CheckoutPage() {
 
       // Update user profile with basic info only (use setDoc with merge to avoid errors)
       console.log('Updating user profile...');
-      const userRef = doc(db, 'users', auth.user.uid);
-      await setDoc(userRef, {
-        fullName: formData.fullName,
-        phoneNumber: formData.phone,
-        email: formData.email,
-        updatedAt: new Date().toISOString(),
-      }, { merge: true });
-      console.log('User profile updated successfully');
+      try {
+        const userRef = doc(db, 'users', auth.user.uid);
+        await setDoc(userRef, {
+          fullName: formData.fullName,
+          phoneNumber: formData.phone,
+          email: formData.email,
+          updatedAt: new Date().toISOString(),
+        }, { merge: true });
+        console.log('User profile updated successfully');
+      } catch (userUpdateError) {
+        console.error('Error updating user profile (non-critical):', userUpdateError);
+        // Don't fail the order if user profile update fails
+      }
 
       // Send order confirmation emails
       console.log('Sending order confirmation emails...');
@@ -623,7 +783,7 @@ function CheckoutPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 py-12">
+    <div className="min-h-screen bg-gray-50 py-4 md:py-8 lg:py-12">
       {showToast && (
         <Toast
           message={toastMessage}
@@ -632,16 +792,16 @@ function CheckoutPage() {
         />
       )}
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8">
         {/* Progress Steps */}
-        <div className="mb-8">
+        <div className="mb-6 md:mb-8">
           <div className="flex items-center justify-center">
             {[1, 2, 3].map((stepNumber) => (
               <div key={stepNumber} className="flex items-center">
                 <div
-                  className={`flex items-center justify-center w-10 h-10 rounded-full ${
+                  className={`flex items-center justify-center w-8 h-8 md:w-10 md:h-10 rounded-full text-sm md:text-base ${
                     step >= stepNumber
-                      ? 'bg-blue-600 text-white'
+                      ? 'bg-primary-600 text-white'
                       : 'bg-gray-300 text-gray-600'
                   }`}
                 >
@@ -649,38 +809,38 @@ function CheckoutPage() {
                 </div>
                 {stepNumber < 3 && (
                   <div
-                    className={`w-24 h-1 ${
-                      step > stepNumber ? 'bg-blue-600' : 'bg-gray-300'
+                    className={`w-12 sm:w-16 md:w-24 h-1 ${
+                      step > stepNumber ? 'bg-primary-600' : 'bg-gray-300'
                     }`}
                   />
                 )}
               </div>
             ))}
           </div>
-          <div className="flex justify-center mt-2 space-x-20">
-            <span className="text-sm font-medium">Address</span>
-            <span className="text-sm font-medium">Date & Time</span>
-            <span className="text-sm font-medium">Payment</span>
+          <div className="flex justify-center mt-2 space-x-8 sm:space-x-12 md:space-x-20">
+            <span className="text-xs md:text-sm font-medium">Address</span>
+            <span className="text-xs md:text-sm font-medium">Date & Time</span>
+            <span className="text-xs md:text-sm font-medium">Payment</span>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-6 lg:gap-8">
           {/* Main Form Section */}
           <div className="lg:col-span-2">
             <motion.div
               initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.6 }}
-              className="bg-white rounded-2xl shadow-lg p-8"
+              className="bg-white rounded-xl md:rounded-2xl shadow-lg p-4 md:p-6 lg:p-8"
             >
               {/* Step 1: Address Details */}
               {step === 1 && (
-                <div className="space-y-6">
-                  <h2 className="text-2xl font-bold text-gray-900 mb-6">
+                <div className="space-y-4 md:space-y-6">
+                  <h2 className="text-xl md:text-2xl font-bold text-gray-900 mb-4 md:mb-6">
                     Service Address
                   </h2>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-2">
                         Full Name *
@@ -865,7 +1025,7 @@ function CheckoutPage() {
                   <div className="flex justify-end mt-6">
                     <button
                       onClick={handleNextStep}
-                      className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                      className="px-6 py-3 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors"
                     >
                       Continue
                     </button>
@@ -956,7 +1116,7 @@ function CheckoutPage() {
                     </button>
                     <button
                       onClick={handleNextStep}
-                      className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                      className="px-6 py-3 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors"
                     >
                       Continue to Payment
                     </button>
@@ -999,7 +1159,7 @@ function CheckoutPage() {
                         }`}
                       >
                         <CheckCircle className="w-6 h-6 mb-2" />
-                        <span className="font-semibold text-sm">Cash</span>
+                        <span className="font-semibold text-sm">Cash on Delivery</span>
                       </button>
                     </div>
                   </div>
@@ -1083,56 +1243,190 @@ function CheckoutPage() {
             >
               <h3 className="text-xl font-bold text-gray-900 mb-4">Order Summary</h3>
               
-              <div className="space-y-4 mb-6">
+              <div className="space-y-3 mb-6">
                 {cart.cartItems.map((item) => (
-                  <div key={item.id} className="flex justify-between text-sm">
+                  <div key={item.id} className="flex items-start gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
                     <div className="flex-1">
-                      <p className="font-medium text-gray-900">{item.name}</p>
-                      <p className="text-gray-600">Qty: {item.quantity}</p>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex-1">
+                          <p className="font-medium text-gray-900 text-sm">{item.name}</p>
+                          <p className="text-xs text-gray-500 mt-0.5">₹{item.price.toLocaleString()} × {item.quantity}</p>
+                        </div>
+                        <button
+                          onClick={() => cart.removeFromCart(item.id)}
+                          className="text-red-500 hover:text-red-700 transition-colors p-1 hover:bg-red-50 rounded"
+                          title="Remove item"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      
                       {item.addons && item.addons.length > 0 && (
-                        <div className="mt-1">
+                        <div className="mt-2 pt-2 border-t border-gray-200 space-y-1">
                           {item.addons.map((addon) => (
-                            <p key={addon.id} className="text-xs text-gray-500">
-                              + {addon.name}
-                            </p>
+                            <div key={addon.id} className="flex justify-between text-xs">
+                              <span className="text-gray-600">+ {addon.name}</span>
+                              <span className="text-gray-600">₹{addon.price.toLocaleString()}</span>
+                            </div>
                           ))}
                         </div>
                       )}
-                    </div>
-                    <div className="text-right">
-                      <p className="font-medium text-gray-900">
-                        ₹{(item.price * item.quantity).toLocaleString()}
-                      </p>
-                      {item.addons && item.addons.length > 0 && (
-                        <p className="text-xs text-gray-500">
-                          +₹{(item.addons.reduce((sum, addon) => sum + addon.price, 0) * item.quantity).toLocaleString()}
-                        </p>
-                      )}
+                      
+                      <div className="mt-2 pt-2 border-t border-gray-200 flex justify-between items-center">
+                        <span className="text-xs font-medium text-gray-700">Item Total</span>
+                        <span className="text-sm font-semibold text-gray-900">
+                          ₹{((item.price + (item.addons?.reduce((sum, addon) => sum + addon.price, 0) || 0)) * item.quantity).toLocaleString()}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 ))}
               </div>
 
-              <div className="border-t border-gray-200 pt-4 space-y-2">
-                <div className="flex justify-between text-gray-600">
+              {/* Promo Code Section - Show at Step 3 */}
+              {step === 3 && (
+                <div className="mb-6 p-4 md:p-5 bg-gradient-to-r from-purple-50 to-blue-50 rounded-xl border-2 border-purple-200">
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-sm md:text-base font-semibold text-gray-900 flex items-center">
+                      <svg className="w-5 h-5 mr-2 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+                      </svg>
+                      Have a promo code?
+                    </p>
+                    {!appliedPromo && (
+                      <span className="text-xs text-purple-600 font-medium hidden md:inline">Save more!</span>
+                    )}
+                  </div>
+                  
+                  {appliedPromo ? (
+                    <div className="flex items-center justify-between p-3 md:p-4 bg-white rounded-lg border-2 border-green-400 shadow-sm">
+                      <div className="flex items-center space-x-3">
+                        <div className="bg-green-100 p-2 rounded-full">
+                          <CheckCircle className="w-5 h-5 text-green-600" />
+                        </div>
+                        <div>
+                          <p className="text-sm md:text-base font-bold text-green-700">{appliedPromo.code}</p>
+                          <p className="text-xs text-green-600">Discount applied successfully!</p>
+                        </div>
+                      </div>
+                      <button
+                        onClick={handleRemovePromo}
+                        className="text-red-500 hover:text-red-700 hover:bg-red-50 transition-all p-2 rounded-lg"
+                        title="Remove promo code"
+                      >
+                        <X className="h-5 w-5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="space-y-2">
+                        <div className="relative">
+                          <input
+                            type="text"
+                            value={promoCode}
+                            onChange={(e) => {
+                              setPromoCode(e.target.value.toUpperCase());
+                              setPromoError('');
+                            }}
+                            placeholder="Enter promo code (e.g., RAPS10)"
+                            className="w-full px-4 py-2.5 border-2 border-purple-200 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white placeholder-gray-400"
+                          />
+                        </div>
+                        <button
+                          onClick={handleApplyPromo}
+                          disabled={!promoCode.trim()}
+                          className="w-full px-4 py-2.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium"
+                        >
+                          Apply Code
+                        </button>
+                      </div>
+                      {promoError && (
+                        <div className="flex items-center space-x-2 p-2 bg-red-50 rounded-lg">
+                          <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0" />
+                          <p className="text-xs md:text-sm text-red-600">{promoError}</p>
+                        </div>
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        <p className="text-xs text-gray-600 w-full mb-1">Available codes:</p>
+                        {['RAPS10', 'RAPS50', 'WELCOME', 'FIRST100'].map((code) => (
+                          <button
+                            key={code}
+                            onClick={() => {
+                              setPromoCode(code);
+                              setPromoError('');
+                            }}
+                            className="px-3 py-1.5 bg-white border border-purple-200 rounded-md text-xs font-semibold text-purple-700 hover:bg-purple-50 hover:border-purple-300 transition-colors"
+                          >
+                            {code}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="border-t border-gray-200 pt-4 space-y-3">
+                <div className="flex justify-between text-sm text-gray-600">
                   <span>Subtotal</span>
                   <span>₹{subtotal.toLocaleString()}</span>
                 </div>
-                <div className="flex justify-between text-gray-600">
+                
+                {appliedPromo && discount > 0 && (
+                  <div className="flex justify-between text-sm text-green-600">
+                    <span className="flex items-center">
+                      <CheckCircle className="w-4 h-4 mr-1" />
+                      Discount ({appliedPromo.code})
+                    </span>
+                    <span>-₹{discount.toLocaleString()}</span>
+                  </div>
+                )}
+                
+                <div className="flex justify-between text-sm text-gray-600">
                   <span>GST (18%)</span>
                   <span>₹{tax.toLocaleString()}</span>
                 </div>
-                <div className="flex justify-between text-xl font-bold text-gray-900 pt-2 border-t border-gray-200">
+                
+                <div className="flex justify-between text-lg font-bold text-gray-900 pt-3 border-t-2 border-gray-300">
                   <span>Total</span>
-                  <span>₹{total.toLocaleString()}</span>
+                  <span className="text-primary-600">₹{total.toLocaleString()}</span>
                 </div>
+                
+                {appliedPromo && discount > 0 && (
+                  <p className="text-xs text-center text-green-600 font-medium">
+                    You saved ₹{discount.toLocaleString()}!
+                  </p>
+                )}
               </div>
 
-              {step === 2 && formData.preferredDate && formData.preferredTime && (
-                <div className="mt-6 p-4 bg-blue-50 rounded-lg">
-                  <p className="text-sm font-medium text-blue-900">Scheduled for:</p>
-                  <p className="text-sm text-blue-700">{formData.preferredDate}</p>
-                  <p className="text-sm text-blue-700">{formData.preferredTime}</p>
+              {/* Address Display - Show after Step 1 */}
+              {step >= 2 && formData.fullName && formData.city && (
+                <div className="mt-6 p-4 bg-green-50 rounded-lg border border-green-200">
+                  <p className="text-sm font-semibold text-green-900 mb-2">
+                    <MapPin className="w-4 h-4 inline mr-1" />
+                    Service Address
+                  </p>
+                  <div className="space-y-1 text-sm text-green-800">
+                    <p className="font-medium">{formData.fullName}</p>
+                    <p>{formData.houseNumber}, {formData.streetAddress}</p>
+                    {formData.landmark && <p>Near: {formData.landmark}</p>}
+                    <p>{formData.city}, {formData.state} - {formData.pincode}</p>
+                    <p className="text-xs mt-2">📞 {formData.phone}</p>
+                  </div>
+                </div>
+              )}
+
+              {/* Date & Time Display - Show after Step 2 */}
+              {step >= 2 && formData.preferredDate && formData.preferredTime && (
+                <div className="mt-6 p-4 bg-primary-50 rounded-lg border border-primary-200">
+                  <p className="text-sm font-semibold text-primary-900 mb-2">
+                    <Clock className="w-4 h-4 inline mr-1" />
+                    Scheduled Service
+                  </p>
+                  <div className="space-y-1">
+                    <p className="text-sm text-primary-800">📅 {new Date(formData.preferredDate).toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
+                    <p className="text-sm text-primary-800">🕐 {formData.preferredTime}</p>
+                  </div>
                 </div>
               )}
 

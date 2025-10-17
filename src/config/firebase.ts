@@ -38,3 +38,6 @@ const initializeFirebaseServices = () => {
 // Export initialized services
 const services = initializeFirebaseServices();
 export const { auth, db, storage, realtimeDb, analytics } = services;
+
+// Export app for FCM and other services
+export { app };

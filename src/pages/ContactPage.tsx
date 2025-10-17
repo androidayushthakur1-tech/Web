@@ -6,12 +6,11 @@ import {
   Mail, 
   Clock, 
   Send, 
-  MessageCircle, 
-  HeadphonesIcon,
   CheckCircle,
   AlertCircle,
   ExternalLink,
-  Smartphone
+  Smartphone,
+  Shield
 } from 'lucide-react';
 
 export default function ContactPage() {
@@ -145,21 +144,21 @@ ${formData.message}
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Hero Section */}
-      <div className="relative bg-gradient-to-br from-primary-600 via-primary-700 to-secondary-600 text-white py-24 overflow-hidden">
+      <div className="relative bg-gradient-to-br from-primary-600 via-primary-700 to-secondary-600 text-white py-12 md:py-20 lg:py-24 overflow-hidden">
         <div className="absolute inset-0 bg-black opacity-20"></div>
         <div className="absolute inset-0">
-          <div className="absolute top-20 left-20 w-32 h-32 bg-white opacity-10 rounded-full"></div>
-          <div className="absolute bottom-20 right-20 w-48 h-48 bg-white opacity-5 rounded-full"></div>
-          <div className="absolute top-40 right-40 w-20 h-20 bg-white opacity-15 rounded-full"></div>
+          <div className="absolute top-10 md:top-20 left-10 md:left-20 w-16 md:w-32 h-16 md:h-32 bg-white opacity-10 rounded-full"></div>
+          <div className="absolute bottom-10 md:bottom-20 right-10 md:right-20 w-24 md:w-48 h-24 md:h-48 bg-white opacity-5 rounded-full"></div>
+          <div className="absolute top-20 md:top-40 right-20 md:right-40 w-10 md:w-20 h-10 md:h-20 bg-white opacity-15 rounded-full"></div>
         </div>
         
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-12">
+          <div className="text-center mb-8 md:mb-12">
             <motion.h1 
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.8 }}
-              className="text-6xl md:text-7xl font-bold mb-8 bg-gradient-to-r from-white to-primary-100 bg-clip-text text-transparent"
+              className="text-3xl md:text-5xl lg:text-6xl xl:text-7xl font-bold mb-4 md:mb-6 lg:mb-8 bg-gradient-to-r from-white to-primary-100 bg-clip-text text-transparent"
             >
               Get In Touch
             </motion.h1>
@@ -167,7 +166,7 @@ ${formData.message}
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.8, delay: 0.2 }}
-              className="text-xl md:text-2xl text-primary-100 max-w-4xl mx-auto leading-relaxed"
+              className="text-sm md:text-lg lg:text-xl xl:text-2xl text-primary-100 max-w-4xl mx-auto leading-relaxed px-4"
             >
               Have questions or need assistance? We're here to help you 24/7. 
               <br className="hidden md:block" />
@@ -177,43 +176,39 @@ ${formData.message}
 
           {/* Quick Contact Options */}
           <motion.div 
-            className="flex flex-wrap justify-center gap-4 mb-8"
+            className="flex flex-col sm:flex-row flex-wrap justify-center gap-3 md:gap-4 mb-6 md:mb-8 px-4"
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 0.4 }}
           >
-            <div className="flex items-center space-x-2 bg-white bg-opacity-20 px-6 py-3 rounded-full backdrop-blur-sm">
-              <Phone className="h-5 w-5 text-green-400" />
-              <span className="text-white font-medium">Call: +91 7018401540</span>
+            <div className="flex items-center justify-center space-x-2 bg-white bg-opacity-20 px-4 md:px-6 py-2.5 md:py-3 rounded-full backdrop-blur-sm">
+              <Phone className="h-4 w-4 md:h-5 md:w-5 text-green-400" />
+              <span className="text-white font-medium text-xs md:text-sm lg:text-base">Call: +91 7018401540</span>
             </div>
-            <div className="flex items-center space-x-2 bg-white bg-opacity-20 px-6 py-3 rounded-full backdrop-blur-sm">
-              <Mail className="h-5 w-5 text-blue-400" />
-              <span className="text-white font-medium">Email: rapsappservice@gmail.com</span>
-            </div>
-            <div className="flex items-center space-x-2 bg-white bg-opacity-20 px-6 py-3 rounded-full backdrop-blur-sm">
-              <MessageCircle className="h-5 w-5 text-purple-400" />
-              <span className="text-white font-medium">Live Chat Available</span>
+            <div className="flex items-center justify-center space-x-2 bg-white bg-opacity-20 px-4 md:px-6 py-2.5 md:py-3 rounded-full backdrop-blur-sm">
+              <Mail className="h-4 w-4 md:h-5 md:w-5 text-blue-400" />
+              <span className="text-white font-medium text-xs md:text-sm lg:text-base">Email: rapsappservice@gmail.com</span>
             </div>
           </motion.div>
 
           {/* Response Time Stats */}
           <motion.div 
-            className="flex flex-wrap justify-center gap-8 text-center"
+            className="flex flex-wrap justify-center gap-4 md:gap-6 lg:gap-8 text-center px-4"
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 0.6 }}
           >
             <div>
-              <div className="text-3xl font-bold text-white mb-1">&lt; 2 mins</div>
-              <div className="text-primary-200 text-sm">Average Response Time</div>
+              <div className="text-xl md:text-2xl lg:text-3xl font-bold text-white mb-1">&lt; 2 mins</div>
+              <div className="text-primary-200 text-xs md:text-sm">Average Response Time</div>
             </div>
             <div>
-              <div className="text-3xl font-bold text-white mb-1">24/7</div>
-              <div className="text-primary-200 text-sm">Customer Support</div>
+              <div className="text-xl md:text-2xl lg:text-3xl font-bold text-white mb-1">24/7</div>
+              <div className="text-primary-200 text-xs md:text-sm">Customer Support</div>
             </div>
             <div>
-              <div className="text-3xl font-bold text-white mb-1">99.9%</div>
-              <div className="text-primary-200 text-sm">Resolution Rate</div>
+              <div className="text-xl md:text-2xl lg:text-3xl font-bold text-white mb-1">99.9%</div>
+              <div className="text-primary-200 text-xs md:text-sm">Resolution Rate</div>
             </div>
           </motion.div>
         </div>
@@ -225,16 +220,16 @@ ${formData.message}
             
             {/* Contact Form - Shows first on mobile */}
             <motion.div 
-              className="lg:col-span-2 order-2 lg:order-1"
+              className="lg:col-span-2 order-1 lg:order-1"
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.8 }}
             >
               <div className="bg-white rounded-2xl shadow-xl p-8">
-                <div className="text-center mb-8">
-                  <h2 className="text-3xl md:text-4xl font-bold text-gray-900 mb-4">Send us a Message</h2>
-                  <p className="text-gray-600 text-lg">We'd love to hear from you. Send us a message and we'll respond as soon as possible.</p>
+                <div className="text-center mb-6 md:mb-8">
+                  <h2 className="text-2xl md:text-3xl lg:text-4xl font-bold text-gray-900 mb-3 md:mb-4">Send us a Message</h2>
+                  <p className="text-gray-600 text-sm md:text-base lg:text-lg">We'd love to hear from you. Send us a message and we'll respond as soon as possible.</p>
                 </div>
 
                 {/* Success/Error Messages */}
@@ -266,8 +261,8 @@ ${formData.message}
                   </motion.div>
                 )}
                 
-                <form onSubmit={handleSubmit} className="space-y-6">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <form onSubmit={handleSubmit} className="space-y-4 md:space-y-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
                     <div>
                       <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-2">
                         Full Name *
@@ -434,7 +429,7 @@ ${formData.message}
                           onChange={handleChange}
                           className="w-4 h-4 text-primary-600 focus:ring-primary-500"
                         />
-                        <MessageCircle className="h-5 w-5 text-primary-600" />
+                        <Mail className="h-5 w-5 text-primary-600" />
                         <span className="text-sm text-gray-700">SMS</span>
                       </label>
                       
@@ -488,106 +483,88 @@ ${formData.message}
 
             {/* Contact Information - Shows second on mobile */}
             <motion.div 
-              className="lg:col-span-1 order-1 lg:order-2"
+              className="lg:col-span-1 order-2 lg:order-2"
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.8 }}
             >
-              <div className="bg-white rounded-2xl shadow-xl p-8">
-                <h2 className="text-3xl font-bold text-gray-900 mb-8 text-center">Contact Information</h2>
+              <div className="bg-white rounded-2xl shadow-xl p-4 md:p-6 lg:p-8">
+                <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mb-6 md:mb-8 text-center">Contact Information</h2>
                 
-                <div className="space-y-6">
+                <div className="space-y-4 md:space-y-6">
                   <motion.div 
-                    className="flex items-start space-x-4 p-4 rounded-xl hover:bg-primary-50 transition-colors group"
+                    className="flex items-start space-x-3 md:space-x-4 p-3 md:p-4 rounded-xl hover:bg-primary-50 transition-colors group"
                     whileHover={{ scale: 1.02 }}
                   >
-                    <div className="bg-gradient-to-br from-primary-500 to-primary-600 p-3 rounded-xl group-hover:scale-110 transition-transform">
-                      <MapPin className="h-6 w-6 text-white" />
+                    <div className="bg-gradient-to-br from-primary-500 to-primary-600 p-2 md:p-3 rounded-xl group-hover:scale-110 transition-transform">
+                      <MapPin className="h-5 w-5 md:h-6 md:w-6 text-white" />
                     </div>
                     <div>
-                      <h3 className="font-semibold text-gray-900 mb-2">Visit Our Office</h3>
-                      <p className="text-gray-600 leading-relaxed">
+                      <h3 className="font-semibold text-gray-900 mb-1 md:mb-2 text-sm md:text-base">Visit Our Office</h3>
+                      <p className="text-gray-600 leading-relaxed text-sm md:text-base">
                         Joginder Nagar, Mandi,<br />
                         Himachal Pradesh
                       </p>
-                      <button className="text-primary-600 text-sm font-medium hover:underline mt-2 flex items-center">
+                      <button className="text-primary-600 text-xs md:text-sm font-medium hover:underline mt-1 md:mt-2 flex items-center">
                         Get Directions <ExternalLink className="h-3 w-3 ml-1" />
                       </button>
                     </div>
                   </motion.div>
                   
                   <motion.div 
-                    className="flex items-start space-x-4 p-4 rounded-xl hover:bg-green-50 transition-colors group"
+                    className="flex items-start space-x-3 md:space-x-4 p-3 md:p-4 rounded-xl hover:bg-green-50 transition-colors group"
                     whileHover={{ scale: 1.02 }}
                   >
-                    <div className="bg-gradient-to-br from-green-500 to-green-600 p-3 rounded-xl group-hover:scale-110 transition-transform">
-                      <Phone className="h-6 w-6 text-white" />
+                    <div className="bg-gradient-to-br from-green-500 to-green-600 p-2 md:p-3 rounded-xl group-hover:scale-110 transition-transform">
+                      <Phone className="h-5 w-5 md:h-6 md:w-6 text-white" />
                     </div>
                     <div>
-                      <h3 className="font-semibold text-gray-900 mb-2">Call Us Anytime</h3>
-                      <p className="text-gray-600 leading-relaxed">
+                      <h3 className="font-semibold text-gray-900 mb-1 md:mb-2 text-sm md:text-base">Call Us Anytime</h3>
+                      <p className="text-gray-600 leading-relaxed text-sm md:text-base">
                         <a href="tel:+917018401540" className="hover:text-green-600 transition-colors">+91 7018401540</a>
                       </p>
-                      <span className="inline-block bg-green-100 text-green-700 text-xs px-2 py-1 rounded-full mt-2">
+                      <span className="inline-block bg-green-100 text-green-700 text-xs px-2 py-1 rounded-full mt-1 md:mt-2">
                         Available 24/7
                       </span>
                     </div>
                   </motion.div>
                   
                   <motion.div 
-                    className="flex items-start space-x-4 p-4 rounded-xl hover:bg-blue-50 transition-colors group"
+                    className="flex items-start space-x-3 md:space-x-4 p-3 md:p-4 rounded-xl hover:bg-blue-50 transition-colors group"
                     whileHover={{ scale: 1.02 }}
                   >
-                    <div className="bg-gradient-to-br from-blue-500 to-blue-600 p-3 rounded-xl group-hover:scale-110 transition-transform">
-                      <Mail className="h-6 w-6 text-white" />
+                    <div className="bg-gradient-to-br from-blue-500 to-blue-600 p-2 md:p-3 rounded-xl group-hover:scale-110 transition-transform">
+                      <Mail className="h-5 w-5 md:h-6 md:w-6 text-white" />
                     </div>
                     <div>
-                      <h3 className="font-semibold text-gray-900 mb-2">Email Support</h3>
-                      <p className="text-gray-600 leading-relaxed">
-                        <a href="mailto:rapsappservice@gmail.com" className="hover:text-blue-600 transition-colors">rapsappservice@gmail.com</a><br />
-                        <span className="text-sm text-gray-500">www.rapsapp.in</span>
+                      <h3 className="font-semibold text-gray-900 mb-1 md:mb-2 text-sm md:text-base">Email Support</h3>
+                      <p className="text-gray-600 leading-relaxed text-sm md:text-base">
+                        <a href="mailto:rapsappservice@gmail.com" className="hover:text-blue-600 transition-colors break-all">rapsappservice@gmail.com</a><br />
+                        <span className="text-xs md:text-sm text-gray-500">www.rapsapp.in</span>
                       </p>
-                      <span className="inline-block bg-blue-100 text-blue-700 text-xs px-2 py-1 rounded-full mt-2">
+                      <span className="inline-block bg-blue-100 text-blue-700 text-xs px-2 py-1 rounded-full mt-1 md:mt-2">
                         Response within 2 hours
                       </span>
                     </div>
                   </motion.div>
                   
                   <motion.div 
-                    className="flex items-start space-x-4 p-4 rounded-xl hover:bg-purple-50 transition-colors group"
+                    className="flex items-start space-x-3 md:space-x-4 p-3 md:p-4 rounded-xl hover:bg-purple-50 transition-colors group"
                     whileHover={{ scale: 1.02 }}
                   >
-                    <div className="bg-gradient-to-br from-purple-500 to-purple-600 p-3 rounded-xl group-hover:scale-110 transition-transform">
-                      <Clock className="h-6 w-6 text-white" />
+                    <div className="bg-gradient-to-br from-purple-500 to-purple-600 p-2 md:p-3 rounded-xl group-hover:scale-110 transition-transform">
+                      <Clock className="h-5 w-5 md:h-6 md:w-6 text-white" />
                     </div>
                     <div>
-                      <h3 className="font-semibold text-gray-900 mb-2">Business Hours</h3>
-                      <p className="text-gray-600 leading-relaxed">
+                      <h3 className="font-semibold text-gray-900 mb-1 md:mb-2 text-sm md:text-base">Business Hours</h3>
+                      <p className="text-gray-600 leading-relaxed text-sm md:text-base">
                         Mon - Sat: 8:00 AM - 10:00 PM<br />
                         Sunday: 9:00 AM - 8:00 PM
                       </p>
-                      <span className="inline-block bg-purple-100 text-purple-700 text-xs px-2 py-1 rounded-full mt-2">
+                      <span className="inline-block bg-purple-100 text-purple-700 text-xs px-2 py-1 rounded-full mt-1 md:mt-2">
                         Extended Weekend Hours
                       </span>
-                    </div>
-                  </motion.div>
-
-                  <motion.div 
-                    className="flex items-start space-x-4 p-4 rounded-xl hover:bg-orange-50 transition-colors group"
-                    whileHover={{ scale: 1.02 }}
-                  >
-                    <div className="bg-gradient-to-br from-orange-500 to-orange-600 p-3 rounded-xl group-hover:scale-110 transition-transform">
-                      <HeadphonesIcon className="h-6 w-6 text-white" />
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-gray-900 mb-2">Live Chat Support</h3>
-                      <p className="text-gray-600 leading-relaxed">
-                        Get instant help through our live chat system
-                      </p>
-                      <button className="bg-orange-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-orange-700 transition-colors mt-2">
-                        Start Chat Now
-                      </button>
                     </div>
                   </motion.div>
                 </div>
@@ -598,37 +575,37 @@ ${formData.message}
       </div>
 
       {/* Why Choose Us Section */}
-      <div className="py-16 bg-gradient-to-br from-gray-50 to-primary-50">
+      <div className="py-8 md:py-12 lg:py-16 bg-gradient-to-br from-gray-50 to-primary-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <motion.div 
-            className="text-center mb-12"
+            className="text-center mb-8 md:mb-12"
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.8 }}
           >
-            <h2 className="text-4xl md:text-5xl font-bold text-gray-900 mb-4">
+            <h2 className="text-2xl md:text-4xl lg:text-5xl font-bold text-gray-900 mb-3 md:mb-4">
               Why Choose RapsApp Services?
             </h2>
-            <p className="text-xl text-gray-600 max-w-3xl mx-auto">
+            <p className="text-sm md:text-lg lg:text-xl text-gray-600 max-w-3xl mx-auto px-4">
               Experience excellence in every service. We bring professionalism, reliability, and quality to your doorstep.
             </p>
           </motion.div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 lg:gap-8">
             {/* Card 1 */}
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5, delay: 0.1 }}
-              className="bg-white rounded-2xl p-6 shadow-lg hover:shadow-xl transition-all duration-300"
+              className="bg-white rounded-xl md:rounded-2xl p-4 md:p-5 lg:p-6 shadow-lg hover:shadow-xl transition-all duration-300"
             >
-              <div className="bg-primary-100 rounded-xl p-3 w-12 h-12 flex items-center justify-center mb-4">
-                <CheckCircle className="h-6 w-6 text-primary-600" />
+              <div className="bg-primary-100 rounded-lg md:rounded-xl p-2 md:p-3 w-10 h-10 md:w-12 md:h-12 flex items-center justify-center mb-3 md:mb-4">
+                <CheckCircle className="h-5 w-5 md:h-6 md:w-6 text-primary-600" />
               </div>
-              <h3 className="text-xl font-bold text-gray-900 mb-2">Trusted Professionals</h3>
-              <p className="text-gray-600">
+              <h3 className="text-lg md:text-xl font-bold text-gray-900 mb-2">Trusted Professionals</h3>
+              <p className="text-gray-600 text-sm md:text-base">
                 Our service providers undergo thorough background checks and professional training to ensure top-quality service.
               </p>
             </motion.div>
@@ -639,13 +616,13 @@ ${formData.message}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5, delay: 0.2 }}
-              className="bg-white rounded-2xl p-6 shadow-lg hover:shadow-xl transition-all duration-300"
+              className="bg-white rounded-xl md:rounded-2xl p-4 md:p-5 lg:p-6 shadow-lg hover:shadow-xl transition-all duration-300"
             >
-              <div className="bg-green-100 rounded-xl p-3 w-12 h-12 flex items-center justify-center mb-4">
-                <Clock className="h-6 w-6 text-green-600" />
+              <div className="bg-green-100 rounded-lg md:rounded-xl p-2 md:p-3 w-10 h-10 md:w-12 md:h-12 flex items-center justify-center mb-3 md:mb-4">
+                <Clock className="h-5 w-5 md:h-6 md:w-6 text-green-600" />
               </div>
-              <h3 className="text-xl font-bold text-gray-900 mb-2">24/7 Availability</h3>
-              <p className="text-gray-600">
+              <h3 className="text-lg md:text-xl font-bold text-gray-900 mb-2">24/7 Availability</h3>
+              <p className="text-gray-600 text-sm md:text-base">
                 Round-the-clock service to handle your requirements, including emergency services when you need them most.
               </p>
             </motion.div>
@@ -656,14 +633,14 @@ ${formData.message}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5, delay: 0.3 }}
-              className="bg-white rounded-2xl p-6 shadow-lg hover:shadow-xl transition-all duration-300"
+              className="bg-white rounded-xl md:rounded-2xl p-4 md:p-5 lg:p-6 shadow-lg hover:shadow-xl transition-all duration-300"
             >
-              <div className="bg-blue-100 rounded-xl p-3 w-12 h-12 flex items-center justify-center mb-4">
-                <MessageCircle className="h-6 w-6 text-blue-600" />
+              <div className="bg-blue-100 rounded-lg md:rounded-xl p-2 md:p-3 w-10 h-10 md:w-12 md:h-12 flex items-center justify-center mb-3 md:mb-4">
+                <Shield className="h-5 w-5 md:h-6 md:w-6 text-blue-600" />
               </div>
-              <h3 className="text-xl font-bold text-gray-900 mb-2">Instant Support</h3>
-              <p className="text-gray-600">
-                Quick response times and real-time support through multiple channels including chat, call, and email.
+              <h3 className="text-lg md:text-xl font-bold text-gray-900 mb-2">Instant Support</h3>
+              <p className="text-gray-600 text-sm md:text-base">
+                Quick response times and real-time support through multiple channels including call and email.
               </p>
             </motion.div>
 
@@ -673,13 +650,13 @@ ${formData.message}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5, delay: 0.4 }}
-              className="bg-white rounded-2xl p-6 shadow-lg hover:shadow-xl transition-all duration-300"
+              className="bg-white rounded-xl md:rounded-2xl p-4 md:p-5 lg:p-6 shadow-lg hover:shadow-xl transition-all duration-300"
             >
-              <div className="bg-purple-100 rounded-xl p-3 w-12 h-12 flex items-center justify-center mb-4">
-                <Send className="h-6 w-6 text-purple-600" />
+              <div className="bg-purple-100 rounded-lg md:rounded-xl p-2 md:p-3 w-10 h-10 md:w-12 md:h-12 flex items-center justify-center mb-3 md:mb-4">
+                <Send className="h-5 w-5 md:h-6 md:w-6 text-purple-600" />
               </div>
-              <h3 className="text-xl font-bold text-gray-900 mb-2">Satisfaction Guaranteed</h3>
-              <p className="text-gray-600">
+              <h3 className="text-lg md:text-xl font-bold text-gray-900 mb-2">Satisfaction Guaranteed</h3>
+              <p className="text-gray-600 text-sm md:text-base">
                 We stand behind our work with a 100% satisfaction guarantee. Your happiness is our priority.
               </p>
             </motion.div>

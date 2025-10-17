@@ -751,9 +751,6 @@ function ServiceFinder() {
 
         {/* Horizontal Scroll Container */}
         <div className="relative">
-          {/* Scroll Indicators */}
-          <div className="absolute left-0 top-0 bottom-0 w-8 bg-gradient-to-r from-slate-50/80 to-transparent z-10 pointer-events-none"></div>
-          <div className="absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-slate-50/80 to-transparent z-10 pointer-events-none"></div>
           
           {/* Scrollable Service Cards */}
           <div className="flex gap-4 overflow-x-auto pb-4 scrollbar-none" 
@@ -1088,13 +1085,17 @@ function TestimonialsCarousel({ testimonials }: { testimonials: any[] }) {
     return () => clearInterval(interval);
   }, [testimonials.length]);
 
-  // Calculate which testimonials to show for infinite scroll (2 at a time)
+  // Calculate which testimonials to show for infinite scroll (1 on mobile, 2 on desktop)
   const getVisibleTestimonials = () => {
     if (testimonials.length === 0) return [];
     
     const visible = [];
-    // Create seamless infinite scroll by always showing 2 consecutive testimonials
-    for (let i = 0; i < 2; i++) {
+    // Check if mobile view (window width < 768px)
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    const count = isMobile ? 1 : 2;
+    
+    // Create seamless infinite scroll by showing 1 or 2 consecutive testimonials
+    for (let i = 0; i < count; i++) {
       const index = (currentIndex + i) % testimonials.length;
       visible.push({ 
         ...testimonials[index], 

@@ -12,6 +12,8 @@ export const PHONEPE_CONFIG = {
   
   // Callback URLs (Update with your actual domain)
   CALLBACK_URL: 'https://www.rapsapp.in/api/phonepe/callback',
+  // PhonePe redirects user back to this URL after payment
+  // Note: PhonePe will add ?txnId=xxx to this URL
   REDIRECT_URL: 'https://www.rapsapp.in/order-confirmation',
   
   // Payment Configuration

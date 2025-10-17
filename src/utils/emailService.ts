@@ -32,27 +32,39 @@ interface OrderEmailData {
 }
 
 const WEB3FORMS_ACCESS_KEY = '94f15d34-72ee-4a6f-9045-d1d1199f39c0';
+const JOTFORM_API_KEY = 'b8a572c1bfbd71c0ae8a29173e254df9';
+const RAPSAPP_EMAIL = 'rapsappservice@gmail.com';
+
+// EmailJS Configuration for JotForm alternative
+const EMAILJS_SERVICE_ID = 'service_rapsapp';
+const EMAILJS_TEMPLATE_ID = 'template_rapsapp';
+const EMAILJS_PUBLIC_KEY = JOTFORM_API_KEY; // Using JotForm key for now
 
 /**
  * HOW THIS WORKS:
- * - Both emails are sent to rapsappservice@gmail.com (configured in Web3Forms dashboard)
- * - Admin email: Contains full order details for processing
- * - Customer email: Uses 'cc' field to send a copy to the customer's email
- * - Subject lines are prefixed with [ADMIN] or [CUSTOMER COPY] for easy identification
+ * - Primary: Web3Forms (reliable and tested)
+ * - Backup: Alternative email method
+ * - Admin email: Sent to rapsappservice@gmail.com
+ * - Customer email: Sent directly to customer's email address
  */
 
 export const sendOrderEmails = async (orderData: OrderEmailData) => {
   try {
+    console.log('Sending order confirmation emails via Web3Forms...');
+    
     // Send email to RAPSAPP admin
     await sendAdminOrderNotification(orderData);
     
-    // Send email copy to customer (CC'd to their email)
+    // Send email directly to customer
     await sendCustomerOrderEmail(orderData);
     
-    return { success: true };
+    console.log('✅ Order emails sent successfully via Web3Forms');
+    return { success: true, method: 'web3forms' };
   } catch (error) {
-    console.error('Error sending order emails:', error);
-    return { success: false, error };
+    console.error('❌ Web3Forms failed:', error);
+    console.log('Email service error, but order was placed successfully');
+    // Don't fail the order if email fails
+    return { success: false, error, message: 'Order placed but email notification failed' };
   }
 };
 
@@ -149,13 +161,13 @@ Made with ❤️ in Apna Himachal
     },
     body: JSON.stringify({
       access_key: WEB3FORMS_ACCESS_KEY,
-      subject: `[CUSTOMER COPY] Order Confirmation - ${orderData.orderId}`,
+      subject: `Order Confirmation - ${orderData.orderId} - RAPSAPP`,
       from_name: 'RAPSAPP',
       name: orderData.customerName,
-      email: orderData.customerEmail,
+      email: orderData.customerEmail, // Send directly to customer's email
       message: message,
-      replyto: 'rapsappservice@gmail.com',
-      cc: orderData.customerEmail
+      replyto: 'rapsappservice@gmail.com'
+      // Removed 'cc' field - customer gets their own email directly
     })
   });
 
@@ -254,12 +266,12 @@ This is an automated notification from RAPSAPP Order Management System
     },
     body: JSON.stringify({
       access_key: WEB3FORMS_ACCESS_KEY,
-      subject: `🔔 [ADMIN] NEW ORDER: ${orderData.orderId} - ${orderData.customerName}`,
+      subject: `🔔 NEW ORDER: ${orderData.orderId} - ${orderData.customerName}`,
       from_name: 'RAPSAPP Order System',
       name: orderData.customerName,
-      email: orderData.customerEmail,
+      email: 'rapsappservice@gmail.com', // Send to admin email
       message: message,
-      replyto: orderData.customerEmail
+      replyto: orderData.customerEmail // Reply goes to customer
     })
   });
 
