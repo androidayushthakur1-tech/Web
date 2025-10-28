@@ -337,7 +337,7 @@ import logo from '../assets/images/logo.png';
           </button>
         </div>
 
-        {/* Mobile Search */}
+        {/* Mobile Search - Only show on homepage and services page, not in mobile menu */}
         <div className="md:hidden pb-4">
           <div className="relative" ref={searchRef}>
             <input

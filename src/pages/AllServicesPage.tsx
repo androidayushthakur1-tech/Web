@@ -1,40 +1,59 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Search, Star, Clock, MapPin, Grid, List, ArrowRight } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { getAllServices, getCategories, filterServices, sortServices } from '../utils/servicesUtils';
+import { useServices, useCategories } from '../hooks/useFirestoreServices';
+import LoadingSpinner from '../components/LoadingSpinner';
 
 export default function AllServicesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [services] = useState(getAllServices());
-  const [filteredServices, setFilteredServices] = useState(services);
+  const { services, loading: servicesLoading } = useServices();
+  const { categories, loading: categoriesLoading } = useCategories();
   const [searchTerm, setSearchTerm] = useState(searchParams.get('search') || '');
   const [selectedCategory, setSelectedCategory] = useState(searchParams.get('category') || 'all');
   const [sortBy, setSortBy] = useState('popular');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
-  const categories = getCategories();
+  const loading = servicesLoading || categoriesLoading;
 
-  useEffect(() => {
+  // Filter and sort services using useMemo for performance
+  const filteredServices = useMemo(() => {
     let result = services;
 
     // Apply search filter
     if (searchTerm) {
       result = result.filter(service =>
         service.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        service.description.toLowerCase().includes(searchTerm.toLowerCase())
+        service.description?.toLowerCase().includes(searchTerm.toLowerCase())
       );
     }
 
     // Apply category filter
     if (selectedCategory !== 'all') {
-      result = filterServices(result, { categoryId: selectedCategory });
+      result = result.filter(service => service.categoryId === selectedCategory);
     }
 
     // Apply sorting
-    result = sortServices(result, sortBy as any);
+    switch (sortBy) {
+      case 'price-low':
+        result = [...result].sort((a, b) => a.price - b.price);
+        break;
+      case 'price-high':
+        result = [...result].sort((a, b) => b.price - a.price);
+        break;
+      case 'rating':
+        result = [...result].sort((a, b) => (b.rating || 0) - (a.rating || 0));
+        break;
+      case 'popular':
+      default:
+        result = [...result].sort((a, b) => {
+          if (a.popular && !b.popular) return -1;
+          if (!a.popular && b.popular) return 1;
+          return (b.reviewCount || 0) - (a.reviewCount || 0);
+        });
+    }
 
-    setFilteredServices(result);
+    return result;
   }, [searchTerm, selectedCategory, sortBy, services]);
 
   const handleSearch = (e: React.FormEvent) => {
@@ -239,33 +258,41 @@ export default function AllServicesPage() {
 
       {/* Services Grid/List */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="mb-6">
-          <p className="text-gray-600">
-            Showing {filteredServices.length} services
-            {searchTerm && ` for "${searchTerm}"`}
-            {selectedCategory !== 'all' && ` in ${categories.find(c => c.id === selectedCategory)?.name}`}
-          </p>
-        </div>
-
-        <motion.div layout className={viewMode === 'grid' ? 
-          'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8' : 
-          'space-y-6'
-        }>
-          {filteredServices.map(service => (
-            viewMode === 'grid' ? 
-              <ServiceCard key={service.id} service={service} /> : 
-              <ServiceListItem key={service.id} service={service} />
-          ))}
-        </motion.div>
-
-        {filteredServices.length === 0 && (
-          <div className="text-center py-12">
-            <div className="text-gray-400 mb-4">
-              <Search className="h-16 w-16 mx-auto" />
-            </div>
-            <h3 className="text-xl font-semibold text-gray-900 mb-2">No services found</h3>
-            <p className="text-gray-600">Try adjusting your search or filters</p>
+        {loading ? (
+          <div className="flex justify-center items-center py-16">
+            <LoadingSpinner />
           </div>
+        ) : (
+          <>
+            <div className="mb-6">
+              <p className="text-gray-600">
+                Showing {filteredServices.length} services
+                {searchTerm && ` for "${searchTerm}"`}
+                {selectedCategory !== 'all' && ` in ${categories.find(c => c.id === selectedCategory)?.name}`}
+              </p>
+            </div>
+
+            <motion.div layout className={viewMode === 'grid' ? 
+              'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8' : 
+              'space-y-6'
+            }>
+              {filteredServices.map(service => (
+                viewMode === 'grid' ? 
+                  <ServiceCard key={service.id} service={service} /> : 
+                  <ServiceListItem key={service.id} service={service} />
+              ))}
+            </motion.div>
+
+            {filteredServices.length === 0 && (
+              <div className="text-center py-12">
+                <div className="text-gray-400 mb-4">
+                  <Search className="h-16 w-16 mx-auto" />
+                </div>
+                <h3 className="text-xl font-semibold text-gray-900 mb-2">No services found</h3>
+                <p className="text-gray-600">Try adjusting your search or filters</p>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>

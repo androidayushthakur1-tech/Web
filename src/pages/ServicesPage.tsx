@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Search, Star, Clock, MapPin, ArrowRight, Filter, Grid, List } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useServices, useCategories } from '../hooks/useFirestoreServices';
+import LoadingSpinner from '../components/LoadingSpinner';
 
 export default function ServicesPage() {
   const [searchParams] = useSearchParams();
@@ -17,147 +19,49 @@ export default function ServicesPage() {
     quick: false
   });
 
-  const allServices = [
-    {
-      id: 1,
-      name: 'Hydration Facial',
-      category: 'beauty',
-      price: 799,
-      originalPrice: 999,
-      rating: 4.9,
-      reviewCount: 156,
-      duration: '60 min',
-      description: 'Deep hydrating facial treatment for glowing skin with premium products',
-      provider: 'Beauty Expert Sarah',
-      location: 'Himachal Pradesh',
-      image: 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=300&h=200&fit=crop&crop=face',
-      discount: 20,
-      popular: true
-    },
-    {
-      id: 2,
-      name: 'Pipe Repair & Maintenance',
-      category: 'plumbing',
-      price: 299,
-      originalPrice: 399,
-      rating: 4.8,
-      reviewCount: 89,
-      duration: '45 min',
-      description: 'Professional pipe repair and maintenance service with warranty',
-      provider: 'Plumber Raj Kumar',
-      location: 'Himachal Pradesh',
-      image: 'https://images.unsplash.com/photo-1621905251918-48416bd8575a?w=300&h=200&fit=crop',
-      discount: 25
-    },
-    {
-      id: 3,
-      name: 'Electrical Wiring',
-      category: 'electrical',
-      price: 599,
-      originalPrice: 799,
-      rating: 4.7,
-      reviewCount: 234,
-      duration: '90 min',
-      description: 'Complete electrical wiring and safety inspection service',
-      provider: 'Electrician Amit',
-      location: 'Himachal Pradesh',
-      image: 'https://images.unsplash.com/photo-1621905252507-b35492cc74b4?w=300&h=200&fit=crop',
-      discount: 25
-    },
-    {
-      id: 4,
-      name: 'Home Deep Cleaning',
-      category: 'cleaning',
-      price: 899,
-      originalPrice: 1199,
-      rating: 4.9,
-      reviewCount: 312,
-      duration: '3 hours',
-      description: 'Complete home deep cleaning service with eco-friendly products',
-      provider: 'CleanPro Team',
-      location: 'Himachal Pradesh',
-      image: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=300&h=200&fit=crop',
-      discount: 25,
-      popular: true
-    },
-    {
-      id: 5,
-      name: 'Hair Cut & Styling',
-      category: 'beauty',
-      price: 499,
-      originalPrice: 699,
-      rating: 4.6,
-      reviewCount: 98,
-      duration: '45 min',
-      description: 'Professional hair cutting and styling service at home',
-      provider: 'Stylist Priya',
-      location: 'Himachal Pradesh',
-      image: 'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=300&h=200&fit=crop',
-      discount: 29
-    },
-    {
-      id: 6,
-      name: 'Furniture Assembly',
-      category: 'carpentry',
-      price: 399,
-      originalPrice: 599,
-      rating: 4.8,
-      reviewCount: 145,
-      duration: '60 min',
-      description: 'Expert furniture assembly and installation service',
-      provider: 'Carpenter Singh',
-      location: 'Himachal Pradesh',
-      image: 'https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=300&h=200&fit=crop',
-      discount: 33
-    },
-    {
-      id: 7,
-      name: 'Wall Painting',
-      category: 'painting',
-      price: 1299,
-      originalPrice: 1599,
-      rating: 4.7,
-      reviewCount: 76,
-      duration: '4 hours',
-      description: 'Professional wall painting service with premium paints',
-      provider: 'Painter Suresh',
-      location: 'Himachal Pradesh',
-      image: 'https://images.unsplash.com/photo-1562259949-e8e7689d7828?w=300&h=200&fit=crop',
-      discount: 19
-    },
-    {
-      id: 8,
-      name: 'Manicure & Pedicure',
-      category: 'beauty',
-      price: 599,
-      originalPrice: 799,
-      rating: 4.8,
-      reviewCount: 203,
-      duration: '75 min',
-      description: 'Complete nail care service with gel polish options',
-      provider: 'Nail Artist Riya',
-      location: 'Himachal Pradesh',
-      image: 'https://images.unsplash.com/photo-1604654894610-df63bc536371?w=300&h=200&fit=crop',
-      discount: 25,
-      popular: true
-    }
-  ];
+  const { services: allServices, loading: servicesLoading } = useServices();
+  const { categories: firestoreCategories, loading: categoriesLoading } = useCategories();
+  const loading = servicesLoading || categoriesLoading;
 
   // Calculate category counts dynamically
   const getCategoryCount = (categoryId: string) => {
     if (categoryId === 'all') return allServices.length;
-    return allServices.filter(service => service.category === categoryId).length;
+    return allServices.filter(service => {
+      // Match by categoryId (preferred) or by category name as fallback
+      const matchesByCategoryId = service.categoryId === categoryId;
+      const matchesByCategoryName = service.category === categoryId;
+      
+      // Also check if service.category matches the category.name
+      const category = firestoreCategories.find(cat => cat.id === categoryId);
+      const matchesByName = category && service.category === category.name;
+      
+      return matchesByCategoryId || matchesByCategoryName || matchesByName;
+    }).length;
   };
 
-  const categories = [
+  // Build categories list with counts
+  const categoriesWithCounts = [
     { id: 'all', name: 'All Services', icon: '🏠', count: getCategoryCount('all') },
-    { id: 'beauty', name: 'Beauty Services', icon: '💅', count: getCategoryCount('beauty') },
-    { id: 'plumbing', name: 'Plumbing', icon: '🔧', count: getCategoryCount('plumbing') },
-    { id: 'electrical', name: 'Electrical', icon: '⚡', count: getCategoryCount('electrical') },
-    { id: 'carpentry', name: 'Carpentry', icon: '🔨', count: getCategoryCount('carpentry') },
-    { id: 'cleaning', name: 'Cleaning', icon: '🧹', count: getCategoryCount('cleaning') },
-    { id: 'painting', name: 'Painting', icon: '🎨', count: getCategoryCount('painting') }
+    ...firestoreCategories.map(cat => ({
+      id: cat.id,
+      name: cat.name,
+      icon: cat.icon,
+      count: getCategoryCount(cat.id)
+    }))
   ];
+
+  // Debug log to check category count
+  useEffect(() => {
+    if (!categoriesLoading && !servicesLoading) {
+      console.log('📊 Total categories from Firestore:', firestoreCategories.length);
+      console.log('📋 Categories:', firestoreCategories.map(c => `${c.name} (${c.id})`).join(', '));
+      console.log('📦 Sample services:', allServices.slice(0, 3).map(s => ({
+        name: s.name,
+        category: s.category,
+        categoryId: s.categoryId
+      })));
+    }
+  }, [firestoreCategories, categoriesLoading, allServices, servicesLoading]);
 
   // Handle URL parameters
   useEffect(() => {
@@ -169,16 +73,35 @@ export default function ServicesPage() {
     
     // Handle category parameter
     const categoryParam = searchParams.get('category');
-    if (categoryParam && categories.some(cat => cat.id === categoryParam)) {
+    if (categoryParam && categoriesWithCounts.some(cat => cat.id === categoryParam)) {
       setSelectedCategory(categoryParam);
     }
   }, [searchParams]);
 
   const filteredServices = allServices.filter(service => {
+    // First, filter out inactive services
+    const isActive = service.isActive !== false; // Default to true if not set
+    if (!isActive) return false;
+    
     const matchesSearch = service.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          service.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         service.provider.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesCategory = selectedCategory === 'all' || service.category === selectedCategory;
+                         (service.provider || '').toLowerCase().includes(searchTerm.toLowerCase());
+    
+    // Improved category matching logic
+    const matchesCategory = selectedCategory === 'all' || (() => {
+      // Match by categoryId (preferred)
+      if (service.categoryId === selectedCategory) return true;
+      
+      // Match by category name directly
+      if (service.category === selectedCategory) return true;
+      
+      // Match by checking if service.category equals the category's name
+      const category = firestoreCategories.find(cat => cat.id === selectedCategory);
+      if (category && service.category === category.name) return true;
+      
+      return false;
+    })();
+    
     const matchesPrice = service.price >= priceRange.min && service.price <= priceRange.max;
     
     // Quick filters logic
@@ -195,9 +118,17 @@ export default function ServicesPage() {
       case 'price-high': return b.price - a.price;
       case 'rating': return b.rating - a.rating;
       case 'popular': return (b.popular ? 1 : 0) - (a.popular ? 1 : 0);
-      default: return b.reviewCount - a.reviewCount;
+      default: return (b.reviewCount || b.reviews || 0) - (a.reviewCount || a.reviews || 0);
     }
   });
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <LoadingSpinner />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -255,9 +186,11 @@ export default function ServicesPage() {
 
               {/* Categories */}
               <div className="mb-4 md:mb-6">
-                <h4 className="font-semibold text-gray-900 mb-2 md:mb-3 text-sm md:text-base">Categories</h4>
-                <div className="space-y-1.5 md:space-y-2">
-                  {categories.map(category => (
+                <h4 className="font-semibold text-gray-900 mb-2 md:mb-3 text-sm md:text-base">
+                  Categories ({categoriesWithCounts.length})
+                </h4>
+                <div className="space-y-1.5 md:space-y-2 max-h-[400px] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100">
+                  {categoriesWithCounts.map(category => (
                     <button
                       key={category.id}
                       onClick={() => setSelectedCategory(category.id)}
@@ -427,7 +360,7 @@ export default function ServicesPage() {
                 <h2 className="text-lg md:text-2xl font-bold text-gray-900">Available Services</h2>
                 <p className="text-xs md:text-base text-gray-600 mt-0.5 md:mt-1">
                   {filteredServices.length} service{filteredServices.length !== 1 ? 's' : ''} found
-                  {selectedCategory !== 'all' && ` in ${categories.find(c => c.id === selectedCategory)?.name}`}
+                  {selectedCategory !== 'all' && ` in ${categoriesWithCounts.find(c => c.id === selectedCategory)?.name}`}
                 </p>
               </div>
               <div className="flex items-center space-x-1 md:space-x-2">

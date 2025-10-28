@@ -4,15 +4,16 @@ import { getAuth, setPersistence, browserLocalPersistence, type Auth } from "fir
 import { getFirestore, type Firestore } from 'firebase/firestore';
 import { getStorage, type FirebaseStorage } from 'firebase/storage';
 
+// Use environment variables for security - DO NOT hardcode credentials
 const firebaseConfig = {
-  apiKey: "AIzaSyDzh3Hw0V9y_RTm1cVLFsL8Q8TUPBGw4VI",
-  authDomain: "rapsappweb-4f4b6.firebaseapp.com",
-  databaseURL: "https://rapsappweb-4f4b6-default-rtdb.firebaseio.com",
-  projectId: "rapsappweb-4f4b6",
-  storageBucket: "rapsappweb-4f4b6.firebasestorage.app",
-  messagingSenderId: "986933971064",
-  appId: "1:986933971064:web:52b25e76d88746db74458d",
-  measurementId: "G-26NYS21HW0"
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  databaseURL: import.meta.env.VITE_FIREBASE_DATABASE_URL,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID
 };
 
 // Initialize Firebase

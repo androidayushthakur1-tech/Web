@@ -31,21 +31,16 @@ interface OrderEmailData {
   };
 }
 
+// Web3Forms API Configuration
 const WEB3FORMS_ACCESS_KEY = '94f15d34-72ee-4a6f-9045-d1d1199f39c0';
-const JOTFORM_API_KEY = 'b8a572c1bfbd71c0ae8a29173e254df9';
 const RAPSAPP_EMAIL = 'rapsappservice@gmail.com';
 
-// EmailJS Configuration for JotForm alternative
-const EMAILJS_SERVICE_ID = 'service_rapsapp';
-const EMAILJS_TEMPLATE_ID = 'template_rapsapp';
-const EMAILJS_PUBLIC_KEY = JOTFORM_API_KEY; // Using JotForm key for now
-
 /**
- * HOW THIS WORKS:
- * - Primary: Web3Forms (reliable and tested)
- * - Backup: Alternative email method
- * - Admin email: Sent to rapsappservice@gmail.com
- * - Customer email: Sent directly to customer's email address
+ * EMAIL SERVICE - Using Web3Forms
+ * - Reliable email delivery
+ * - No SMTP configuration needed
+ * - Admin notification: Sent to rapsappservice@gmail.com
+ * - Customer confirmation: Sent directly to customer's email
  */
 
 export const sendOrderEmails = async (orderData: OrderEmailData) => {

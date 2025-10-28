@@ -12,17 +12,19 @@ import ProtectedRoute from './components/ProtectedRoute';
 
 // Auth Provider
 import { AuthProvider } from './contexts/AuthContext';
+import { AdminAuthProvider } from './contexts/AdminAuthContext';
 
 // Pages
 import HomePage from './pages/HomePage';
 import ServicesPage from './pages/ServicesPage';
 import ServiceDetailPage from './pages/ServiceDetailPage';
+import PackageDetailPage from './pages/PackageDetailPage';
 import AboutPage from './pages/AboutPage';
 import ContactPage from './pages/ContactPage';
 import CartPage from './pages/CartPage';
 import CheckoutPage from './pages/CheckoutPage';
 import AccountPage from './pages/AccountPage';
-import AdminDashboard from './pages/admin/AdminDashboard';
+import AdminDashboard from './pages/admin/AdminDashboardNew';
 import FAQPage from './pages/FAQPage';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
@@ -41,13 +43,24 @@ function App() {
     <Router>
       <ErrorProvider>
         <AuthProvider>
-          <CartProvider>
-            <ScrollToTop />
-            <Routes>
-              {/* Order Confirmation - No Header/Footer */}
-              <Route 
-                path="/order-confirmation/:id" 
-                element={
+          <AdminAuthProvider>
+            <CartProvider>
+              <ScrollToTop />
+              <Routes>
+                {/* Admin Panel - No Header/Footer */}
+                <Route 
+                  path="/admin/*" 
+                  element={
+                    <ProtectedRoute>
+                      <AdminDashboard />
+                    </ProtectedRoute>
+                  } 
+                />
+
+                {/* Order Confirmation - No Header/Footer */}
+                <Route 
+                  path="/order-confirmation/:id" 
+                  element={
                   <ProtectedRoute>
                     <OrderConfirmation />
                   </ProtectedRoute>
@@ -61,7 +74,7 @@ function App() {
                   </ProtectedRoute>
                 } 
               />
-              
+
               {/* All other routes with Header and Footer */}
               <Route path="*" element={
                 <div className="min-h-screen bg-white">
@@ -72,6 +85,7 @@ function App() {
                       <Route path="/" element={<HomePage />} />
                       <Route path="/services" element={<ServicesPage />} />
                       <Route path="/services/:id" element={<ServiceDetailPage />} />
+                      <Route path="/packages/:id" element={<PackageDetailPage />} />
                       <Route path="/about" element={<AboutPage />} />
                       <Route path="/contact" element={<ContactPage />} />
                       <Route path="/faq" element={<FAQPage />} />
@@ -116,14 +130,6 @@ function App() {
                           </ProtectedRoute>
                         } 
                       />
-                      <Route 
-                        path="/admin/*" 
-                        element={
-                          <ProtectedRoute>
-                            <AdminDashboard />
-                          </ProtectedRoute>
-                        } 
-                      />
                     </Routes>
                   </main>
                   <Footer />
@@ -131,6 +137,7 @@ function App() {
               } />
             </Routes>
           </CartProvider>
+          </AdminAuthProvider>
         </AuthProvider>
       </ErrorProvider>
     </Router>

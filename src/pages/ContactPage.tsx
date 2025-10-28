@@ -12,6 +12,8 @@ import {
   Smartphone,
   Shield
 } from 'lucide-react';
+import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { db } from '../config/firebase';
 
 export default function ContactPage() {
   const [formData, setFormData] = useState({
@@ -66,6 +68,16 @@ export default function ContactPage() {
     }
     
     setErrors(newErrors);
+    
+    // Scroll to first error field if validation fails
+    if (Object.keys(newErrors).length > 0) {
+      const firstErrorField = Object.keys(newErrors)[0];
+      const errorElement = document.querySelector(`[name="${firstErrorField}"]`);
+      if (errorElement) {
+        errorElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+    
     return Object.keys(newErrors).length === 0;
   };
 
@@ -81,6 +93,23 @@ export default function ContactPage() {
     setSubmitStatus('idle');
     
     try {
+      // Save to Firebase first
+      const contactData = {
+        name: formData.name,
+        email: formData.email,
+        phone: formData.phone,
+        service: formData.service || 'Not specified',
+        subject: formData.subject,
+        message: formData.message,
+        priority: formData.priority,
+        preferredResponse: formData.preferredResponse,
+        status: 'pending', // pending, contacted
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+
+      await addDoc(collection(db, 'contacts'), contactData);
+
       // Send email using Web3Forms API
       const response = await fetch('https://api.web3forms.com/submit', {
         method: 'POST',
@@ -89,7 +118,7 @@ export default function ContactPage() {
           'Accept': 'application/json',
         },
         body: JSON.stringify({
-          access_key: '94f15d34-72ee-4a6f-9045-d1d1199f39c0',
+          access_key: import.meta.env.VITE_WEB3FORMS_ACCESS_KEY || '94f15d34-72ee-4a6f-9045-d1d1199f39c0',
           name: formData.name,
           email: formData.email,
           phone: formData.phone,
@@ -123,6 +152,8 @@ ${formData.message}
           preferredResponse: 'email'
         });
         setErrors({});
+        // Scroll to top to show success message
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       } else {
         throw new Error('Failed to send message');
       }
@@ -279,7 +310,16 @@ ${formData.message}
                         }`}
                         placeholder="Enter your full name"
                       />
-                      {errors.name && <p className="mt-1 text-sm text-red-600">{errors.name}</p>}
+                      {errors.name && (
+                        <motion.p 
+                          initial={{ opacity: 0, y: -5 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          className="mt-2 text-sm text-red-600 flex items-center gap-1"
+                        >
+                          <AlertCircle className="h-4 w-4" />
+                          {errors.name}
+                        </motion.p>
+                      )}
                     </div>
                     
                     <div>
@@ -298,7 +338,16 @@ ${formData.message}
                         }`}
                         placeholder="Enter your email"
                       />
-                      {errors.email && <p className="mt-1 text-sm text-red-600">{errors.email}</p>}
+                      {errors.email && (
+                        <motion.p 
+                          initial={{ opacity: 0, y: -5 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          className="mt-2 text-sm text-red-600 flex items-center gap-1"
+                        >
+                          <AlertCircle className="h-4 w-4" />
+                          {errors.email}
+                        </motion.p>
+                      )}
                     </div>
                   </div>
                   
@@ -319,7 +368,16 @@ ${formData.message}
                         }`}
                         placeholder="Enter your phone number"
                       />
-                      {errors.phone && <p className="mt-1 text-sm text-red-600">{errors.phone}</p>}
+                      {errors.phone && (
+                        <motion.p 
+                          initial={{ opacity: 0, y: -5 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          className="mt-2 text-sm text-red-600 flex items-center gap-1"
+                        >
+                          <AlertCircle className="h-4 w-4" />
+                          {errors.phone}
+                        </motion.p>
+                      )}
                     </div>
                     
                     <div>
@@ -385,7 +443,16 @@ ${formData.message}
                         }`}
                         placeholder="Brief subject of your message"
                       />
-                      {errors.subject && <p className="mt-1 text-sm text-red-600">{errors.subject}</p>}
+                      {errors.subject && (
+                        <motion.p 
+                          initial={{ opacity: 0, y: -5 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          className="mt-2 text-sm text-red-600 flex items-center gap-1"
+                        >
+                          <AlertCircle className="h-4 w-4" />
+                          {errors.subject}
+                        </motion.p>
+                      )}
                     </div>
                   </div>
                   
@@ -464,7 +531,16 @@ ${formData.message}
                       }`}
                       placeholder="Tell us how we can help you..."
                     />
-                    {errors.message && <p className="mt-1 text-sm text-red-600">{errors.message}</p>}
+                    {errors.message && (
+                      <motion.p 
+                        initial={{ opacity: 0, y: -5 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="mt-2 text-sm text-red-600 flex items-center gap-1"
+                      >
+                        <AlertCircle className="h-4 w-4" />
+                        {errors.message}
+                      </motion.p>
+                    )}
                   </div>
                   
                   <motion.button

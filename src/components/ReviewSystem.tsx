@@ -10,15 +10,21 @@ interface Review {
   id: string;
   userId: string;
   userName: string;
+  userEmail: string;
+  userPhoto?: string;
   serviceId: string;
-  orderId: string;
+  serviceName: string;
+  orderId?: string; // Optional
   rating: number;
+  title?: string;
   comment: string;
-  photos?: string[];
-  createdAt: any;
-  helpfulCount: number;
-  notHelpfulCount: number;
-  verifiedPurchase: boolean;
+  images?: string[]; // Changed from photos
+  createdAt: string; // Changed from any - it's an ISO string
+  updatedAt: string;
+  helpful: number; // Changed from helpfulCount
+  notHelpful: number; // Changed from notHelpfulCount
+  verified: boolean; // Changed from verifiedPurchase
+  status: 'pending' | 'approved' | 'rejected';
 }
 
 interface ReviewFormProps {
@@ -290,18 +296,28 @@ export const ReviewsList: React.FC<ReviewsListProps> = ({ serviceId, limit: revi
 
   const fetchReviews = async () => {
     try {
+      // Query reviews for this service (status filter for approved reviews)
       const q = query(
         collection(db, 'reviews'),
         where('serviceId', '==', serviceId),
-        orderBy('createdAt', 'desc'),
-        limit(reviewLimit)
+        where('status', '==', 'approved')
       );
 
       const snapshot = await getDocs(q);
-      const reviewsData = snapshot.docs.map(doc => ({
+      let reviewsData = snapshot.docs.map(doc => ({
         id: doc.id,
         ...doc.data()
       })) as Review[];
+
+      // Sort by createdAt on client side (newest first)
+      reviewsData = reviewsData.sort((a, b) => {
+        const dateA = typeof a.createdAt === 'string' ? new Date(a.createdAt).getTime() : 0;
+        const dateB = typeof b.createdAt === 'string' ? new Date(b.createdAt).getTime() : 0;
+        return dateB - dateA;
+      });
+
+      // Limit results on client side
+      reviewsData = reviewsData.slice(0, reviewLimit);
 
       setReviews(reviewsData);
     } catch (err) {
@@ -323,7 +339,7 @@ export const ReviewsList: React.FC<ReviewsListProps> = ({ serviceId, limit: revi
       if (currentVote === voteType) {
         // Remove vote
         await updateDoc(reviewRef, {
-          [`${voteType}Count`]: increment(-1)
+          [voteType]: increment(-1)
         });
         setUserVotes(prev => {
           const updated = { ...prev };
@@ -334,12 +350,12 @@ export const ReviewsList: React.FC<ReviewsListProps> = ({ serviceId, limit: revi
         // Add or change vote
         if (currentVote) {
           await updateDoc(reviewRef, {
-            [`${currentVote}Count`]: increment(-1),
-            [`${voteType}Count`]: increment(1)
+            [currentVote]: increment(-1),
+            [voteType]: increment(1)
           });
         } else {
           await updateDoc(reviewRef, {
-            [`${voteType}Count`]: increment(1)
+            [voteType]: increment(1)
           });
         }
         setUserVotes(prev => ({ ...prev, [reviewId]: voteType }));
@@ -373,13 +389,16 @@ export const ReviewsList: React.FC<ReviewsListProps> = ({ serviceId, limit: revi
   const averageRating = getAverageRating();
 
   return (
-    <div className="space-y-6">
-      {/* Rating Summary */}
-      <div className="bg-gray-50 rounded-xl p-6">
-        <div className="flex items-center space-x-8">
-          <div className="text-center">
-            <div className="text-5xl font-bold text-gray-900">{averageRating}</div>
-            <div className="flex items-center justify-center mt-2">
+    <div className="space-y-5">
+      {/* Rating Summary - Compact layout */}
+      <div className="bg-gradient-to-br from-gray-50 to-primary-50 rounded-xl p-5 lg:p-6 shadow-sm border border-gray-100">
+        <div className="flex flex-col md:flex-row items-start justify-between gap-5">
+          {/* Average Rating */}
+          <div className="text-center md:text-left flex-shrink-0">
+            <div className="text-5xl lg:text-6xl font-bold bg-gradient-to-br from-primary-600 to-secondary-600 bg-clip-text text-transparent">
+              {averageRating}
+            </div>
+            <div className="flex items-center justify-center md:justify-start mt-2">
               {[...Array(5)].map((_, i: number) => (
                 <Star
                   key={i}
@@ -391,25 +410,32 @@ export const ReviewsList: React.FC<ReviewsListProps> = ({ serviceId, limit: revi
                 />
               ))}
             </div>
-            <p className="text-sm text-gray-600 mt-1">{reviews.length} reviews</p>
+            <p className="text-gray-600 mt-2 text-sm font-medium">
+              Based on {reviews.length} {reviews.length === 1 ? 'review' : 'reviews'}
+            </p>
           </div>
 
-          {/* Rating Breakdown */}
-          <div className="flex-1 space-y-2">
+          {/* Rating Breakdown - Full width */}
+          <div className="flex-1 w-full space-y-2">
             {[5, 4, 3, 2, 1].map(rating => {
               const count = ratingBreakdown[rating as keyof typeof ratingBreakdown];
               const percentage = reviews.length > 0 ? (count / reviews.length) * 100 : 0;
 
               return (
-                <div key={rating} className="flex items-center space-x-3">
-                  <span className="text-sm text-gray-600 w-12">{rating} stars</span>
-                  <div className="flex-1 bg-gray-200 rounded-full h-2">
+                <div key={rating} className="flex items-center gap-2">
+                  <div className="flex items-center gap-1 w-12 flex-shrink-0">
+                    <span className="text-sm font-medium text-gray-700">{rating}</span>
+                    <Star className="h-3.5 w-3.5 fill-yellow-400 text-yellow-400" />
+                  </div>
+                  <div className="flex-1 bg-gray-200 rounded-full h-2.5 overflow-hidden">
                     <div
-                      className="bg-yellow-400 h-2 rounded-full transition-all duration-300"
+                      className="bg-gradient-to-r from-yellow-400 to-yellow-500 h-2.5 rounded-full transition-all duration-500 ease-out"
                       style={{ width: `${percentage}%` }}
                     />
                   </div>
-                  <span className="text-sm text-gray-600 w-8">{count}</span>
+                  <span className="text-sm font-medium text-gray-600 w-10 text-right">
+                    {count}
+                  </span>
                 </div>
               );
             })}
@@ -417,38 +443,38 @@ export const ReviewsList: React.FC<ReviewsListProps> = ({ serviceId, limit: revi
         </div>
       </div>
 
-      {/* Reviews List */}
-      <div className="space-y-6">
+      {/* Reviews List - Single column for better readability */}
+      <div className="space-y-4">
         {reviews.map((review) => (
           <motion.div
             key={review.id}
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-white border border-gray-200 rounded-xl p-6"
+            className="bg-white border border-gray-200 hover:border-primary-300 rounded-xl p-5 transition-all duration-300 hover:shadow-lg"
           >
-            <div className="flex items-start justify-between mb-4">
-              <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 bg-primary-100 rounded-full flex items-center justify-center">
-                  <span className="text-primary-600 font-semibold">
+            <div className="flex items-start justify-between mb-3">
+              <div className="flex items-center space-x-3 flex-1">
+                <div className="w-10 h-10 bg-gradient-to-br from-primary-100 to-secondary-100 rounded-full flex items-center justify-center flex-shrink-0">
+                  <span className="text-primary-700 font-bold text-base">
                     {review.userName.charAt(0).toUpperCase()}
                   </span>
                 </div>
-                <div>
-                  <div className="flex items-center space-x-2">
-                    <h4 className="font-semibold text-gray-900">{review.userName}</h4>
-                    {review.verifiedPurchase && (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">
-                        <Check className="h-3 w-3 mr-1" />
-                        Verified Purchase
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h4 className="font-semibold text-gray-900 text-sm truncate">{review.userName}</h4>
+                    {review.verified && (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 flex-shrink-0">
+                        <Check className="h-3 w-3 mr-0.5" />
+                        Verified
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center space-x-2 mt-1">
+                  <div className="flex items-center gap-2 mt-0.5">
                     <div className="flex">
                       {[...Array(5)].map((_, i) => (
                         <Star
                           key={i}
-                          className={`h-4 w-4 ${
+                          className={`h-3.5 w-3.5 ${
                             i < review.rating
                               ? 'fill-yellow-400 text-yellow-400'
                               : 'text-gray-300'
@@ -456,66 +482,82 @@ export const ReviewsList: React.FC<ReviewsListProps> = ({ serviceId, limit: revi
                         />
                       ))}
                     </div>
-                    <span className="text-sm text-gray-500">
-                      {review.createdAt?.toDate().toLocaleDateString()}
+                    <span className="text-xs text-gray-500">
+                      {new Date(review.createdAt).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric'
+                      })}
                     </span>
                   </div>
                 </div>
               </div>
             </div>
 
-            <p className="text-gray-700 leading-relaxed mb-4">{review.comment}</p>
+            {/* Review Title (if available) */}
+            {review.title && (
+              <h5 className="font-semibold text-gray-900 mb-2 text-sm">{review.title}</h5>
+            )}
+
+            {/* Review Content */}
+            <p className="text-gray-700 leading-relaxed mb-3 line-clamp-4 text-sm">
+              {review.comment}
+            </p>
 
             {/* Review Photos */}
-            {review.photos && review.photos.length > 0 && (
-              <div className="flex flex-wrap gap-2 mb-4">
-                {review.photos.map((photo, index) => (
+            {review.images && review.images.length > 0 && (
+              <div className="flex flex-wrap gap-2 mb-3">
+                {review.images.map((image: string, index: number) => (
                   <img
                     key={index}
-                    src={photo}
+                    src={image}
                     alt={`Review photo ${index + 1}`}
-                    className="w-24 h-24 object-cover rounded-lg cursor-pointer hover:opacity-80 transition-opacity"
+                    className="w-16 h-16 object-cover rounded-lg cursor-pointer hover:opacity-80 transition-opacity hover:scale-105 transform duration-300"
                   />
                 ))}
               </div>
             )}
 
             {/* Helpful Buttons */}
-            <div className="flex items-center space-x-4 pt-4 border-t">
-              <span className="text-sm text-gray-600">Was this helpful?</span>
+            <div className="flex items-center gap-3 pt-3 border-t border-gray-100">
+              <span className="text-xs text-gray-600 font-medium">Helpful?</span>
               <button
                 onClick={() => handleVote(review.id, 'helpful')}
-                className={`flex items-center space-x-1 text-sm ${
+                className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-md transition-all ${
                   userVotes[review.id] === 'helpful'
-                    ? 'text-primary-600 font-medium'
-                    : 'text-gray-600 hover:text-primary-600'
-                } transition-colors`}
+                    ? 'bg-primary-50 text-primary-700 font-medium'
+                    : 'text-gray-600 hover:bg-gray-50 hover:text-primary-600'
+                }`}
               >
-                <ThumbsUp className="h-4 w-4" />
-                <span>Yes ({review.helpfulCount})</span>
+                <ThumbsUp className="h-3.5 w-3.5" />
+                <span>{review.helpful}</span>
               </button>
               <button
                 onClick={() => handleVote(review.id, 'notHelpful')}
-                className={`flex items-center space-x-1 text-sm ${
+                className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-md transition-all ${
                   userVotes[review.id] === 'notHelpful'
-                    ? 'text-red-600 font-medium'
-                    : 'text-gray-600 hover:text-red-600'
-                } transition-colors`}
+                    ? 'bg-red-50 text-red-700 font-medium'
+                    : 'text-gray-600 hover:bg-gray-50 hover:text-red-600'
+                }`}
               >
-                <ThumbsDown className="h-4 w-4" />
-                <span>No ({review.notHelpfulCount})</span>
+                <ThumbsDown className="h-3.5 w-3.5" />
+                <span>{review.notHelpful}</span>
               </button>
             </div>
           </motion.div>
         ))}
-
-        {reviews.length === 0 && (
-          <div className="text-center py-12 text-gray-500">
-            <Star className="h-16 w-16 mx-auto mb-4 text-gray-300" />
-            <p>No reviews yet. Be the first to review this service!</p>
-          </div>
-        )}
       </div>
+
+      {/* No Reviews State */}
+      {reviews.length === 0 && (
+        <div className="text-center py-12 bg-gray-50 rounded-xl">
+          <div className="bg-gradient-to-br from-primary-100 to-secondary-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-3">
+            <Star className="h-8 w-8 text-primary-600" />
+          </div>
+          <h3 className="text-lg font-semibold text-gray-900 mb-2">No reviews yet</h3>
+          <p className="text-sm text-gray-600">Be the first to share your experience with this service!</p>
+        </div>
+      )}
     </div>
   );
 };

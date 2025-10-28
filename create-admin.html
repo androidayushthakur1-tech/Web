@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create Admin User - RAPSAPP</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    
+    .container {
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      padding: 40px;
+      max-width: 500px;
+      width: 100%;
+    }
+    
+    h1 {
+      color: #667eea;
+      margin-bottom: 10px;
+      font-size: 28px;
+    }
+    
+    .subtitle {
+      color: #666;
+      margin-bottom: 30px;
+      font-size: 14px;
+    }
+    
+    .form-group {
+      margin-bottom: 20px;
+    }
+    
+    label {
+      display: block;
+      margin-bottom: 8px;
+      color: #333;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    
+    input, select {
+      width: 100%;
+      padding: 12px 16px;
+      border: 2px solid #e2e8f0;
+      border-radius: 8px;
+      font-size: 14px;
+      transition: border-color 0.3s;
+    }
+    
+    input:focus, select:focus {
+      outline: none;
+      border-color: #667eea;
+    }
+    
+    button {
+      width: 100%;
+      padding: 14px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    
+    button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(102, 126, 234, 0.4);
+    }
+    
+    button:active {
+      transform: translateY(0);
+    }
+    
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none;
+    }
+    
+    .message {
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      font-size: 14px;
+      display: none;
+    }
+    
+    .message.success {
+      background: #d4edda;
+      color: #155724;
+      border: 1px solid #c3e6cb;
+    }
+    
+    .message.error {
+      background: #f8d7da;
+      color: #721c24;
+      border: 1px solid #f5c6cb;
+    }
+    
+    .message.show {
+      display: block;
+    }
+    
+    .info-box {
+      background: #e7f3ff;
+      border-left: 4px solid #667eea;
+      padding: 12px 16px;
+      margin-bottom: 20px;
+      border-radius: 4px;
+      font-size: 13px;
+      color: #0c4a6e;
+    }
+    
+    .step-indicator {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 30px;
+    }
+    
+    .step {
+      flex: 1;
+      text-align: center;
+      padding: 10px;
+      background: #f1f5f9;
+      margin: 0 4px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #64748b;
+    }
+    
+    .step.active {
+      background: #667eea;
+      color: white;
+    }
+    
+    .step.completed {
+      background: #10b981;
+      color: white;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🔐 Create Admin User</h1>
+    <p class="subtitle">Add yourself as an admin to access the RAPSAPP admin panel</p>
+    
+    <div class="step-indicator">
+      <div class="step active" id="step1">1. Login</div>
+      <div class="step" id="step2">2. Fill Details</div>
+      <div class="step" id="step3">3. Create Admin</div>
+    </div>
+    
+    <div id="message" class="message"></div>
+    
+    <div class="info-box">
+      <strong>📌 Instructions:</strong><br>
+      1. Login with your Google account<br>
+      2. Fill in your admin details<br>
+      3. Click "Create Admin User" to add yourself as admin
+    </div>
+    
+    <div id="loginSection">
+      <button onclick="loginWithGoogle()" id="loginBtn">
+        🔐 Login with Google
+      </button>
+    </div>
+    
+    <div id="adminForm" style="display: none;">
+      <form onsubmit="createAdmin(event)">
+        <div class="form-group">
+          <label>Email (from your Google account)</label>
+          <input type="email" id="email" readonly style="background: #f8fafc;">
+        </div>
+        
+        <div class="form-group">
+          <label>Full Name</label>
+          <input type="text" id="fullName" required placeholder="Enter your full name">
+        </div>
+        
+        <div class="form-group">
+          <label>Role</label>
+          <select id="role" required>
+            <option value="">Select Role</option>
+            <option value="super_admin">Super Admin (Full Access)</option>
+            <option value="admin">Admin (Most Features)</option>
+            <option value="moderator">Moderator (Reviews & Feedback)</option>
+            <option value="viewer">Viewer (Read Only)</option>
+          </select>
+        </div>
+        
+        <div class="info-box">
+          <strong>Role Permissions:</strong><br>
+          <strong>Super Admin:</strong> Full system access<br>
+          <strong>Admin:</strong> Manage services, orders, users<br>
+          <strong>Moderator:</strong> Manage reviews & feedback<br>
+          <strong>Viewer:</strong> View-only access
+        </div>
+        
+        <button type="submit" id="createBtn">
+          ✨ Create Admin User
+        </button>
+      </form>
+      
+      <button onclick="logout()" style="margin-top: 15px; background: #6b7280;">
+        Logout
+      </button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js';
+    import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js';
+    import { getFirestore, doc, setDoc } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
+
+    // Firebase config - using your existing config
+    const firebaseConfig = {
+      apiKey: "AIzaSyCrb3ZCEsqiR-gBiMxqnGD5uCWW_o9xNHg",
+      authDomain: "rapsappweb-4f4b6.firebaseapp.com",
+      projectId: "rapsappweb-4f4b6",
+      storageBucket: "rapsappweb-4f4b6.firebasestorage.app",
+      messagingSenderId: "330876287735",
+      appId: "1:330876287735:web:aadd9b4e560e2f1e1aec2c",
+      measurementId: "G-B83MY2E1NN"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const provider = new GoogleAuthProvider();
+
+    let currentUser = null;
+
+    // Default permissions for each role
+    const DEFAULT_PERMISSIONS = {
+      super_admin: {
+        viewDashboard: true,
+        manageServices: true,
+        manageCategories: true,
+        manageOrders: true,
+        manageUsers: true,
+        manageReviews: true,
+        manageFeedback: true,
+        viewAnalytics: true,
+        manageSettings: true,
+        approveReviews: true,
+        deleteReviews: true,
+        updateOrderStatus: true,
+        refundOrders: true,
+        banUsers: true,
+        createAdmins: true,
+        editAdmins: true,
+        deleteAdmins: true,
+        viewLogs: true
+      },
+      admin: {
+        viewDashboard: true,
+        manageServices: true,
+        manageCategories: true,
+        manageOrders: true,
+        manageUsers: true,
+        manageReviews: true,
+        manageFeedback: true,
+        viewAnalytics: true,
+        manageSettings: false,
+        approveReviews: true,
+        deleteReviews: true,
+        updateOrderStatus: true,
+        refundOrders: true,
+        banUsers: false,
+        createAdmins: false,
+        editAdmins: false,
+        deleteAdmins: false,
+        viewLogs: true
+      },
+      moderator: {
+        viewDashboard: true,
+        manageServices: false,
+        manageCategories: false,
+        manageOrders: false,
+        manageUsers: false,
+        manageReviews: true,
+        manageFeedback: true,
+        viewAnalytics: false,
+        manageSettings: false,
+        approveReviews: true,
+        deleteReviews: false,
+        updateOrderStatus: false,
+        refundOrders: false,
+        banUsers: false,
+        createAdmins: false,
+        editAdmins: false,
+        deleteAdmins: false,
+        viewLogs: false
+      },
+      viewer: {
+        viewDashboard: true,
+        manageServices: false,
+        manageCategories: false,
+        manageOrders: false,
+        manageUsers: false,
+        manageReviews: false,
+        manageFeedback: false,
+        viewAnalytics: true,
+        manageSettings: false,
+        approveReviews: false,
+        deleteReviews: false,
+        updateOrderStatus: false,
+        refundOrders: false,
+        banUsers: false,
+        createAdmins: false,
+        editAdmins: false,
+        deleteAdmins: false,
+        viewLogs: false
+      }
+    };
+
+    function showMessage(text, type) {
+      const messageEl = document.getElementById('message');
+      messageEl.textContent = text;
+      messageEl.className = `message ${type} show`;
+      setTimeout(() => {
+        messageEl.classList.remove('show');
+      }, 5000);
+    }
+
+    function updateSteps(step) {
+      const steps = ['step1', 'step2', 'step3'];
+      steps.forEach((s, index) => {
+        const el = document.getElementById(s);
+        if (index < step - 1) {
+          el.className = 'step completed';
+        } else if (index === step - 1) {
+          el.className = 'step active';
+        } else {
+          el.className = 'step';
+        }
+      });
+    }
+
+    window.loginWithGoogle = async () => {
+      try {
+        const loginBtn = document.getElementById('loginBtn');
+        loginBtn.disabled = true;
+        loginBtn.textContent = '🔄 Logging in...';
+        
+        const result = await signInWithPopup(auth, provider);
+        currentUser = result.user;
+        
+        document.getElementById('loginSection').style.display = 'none';
+        document.getElementById('adminForm').style.display = 'block';
+        document.getElementById('email').value = currentUser.email;
+        document.getElementById('fullName').value = currentUser.displayName || '';
+        
+        updateSteps(2);
+        showMessage('✅ Successfully logged in! Now fill in your admin details.', 'success');
+      } catch (error) {
+        console.error('Login error:', error);
+        showMessage('❌ Login failed: ' + error.message, 'error');
+        loginBtn.disabled = false;
+        loginBtn.textContent = '🔐 Login with Google';
+      }
+    };
+
+    window.createAdmin = async (event) => {
+      event.preventDefault();
+      
+      if (!currentUser) {
+        showMessage('❌ Please login first', 'error');
+        return;
+      }
+      
+      const createBtn = document.getElementById('createBtn');
+      createBtn.disabled = true;
+      createBtn.textContent = '⏳ Creating admin user...';
+      
+      try {
+        const fullName = document.getElementById('fullName').value.trim();
+        const role = document.getElementById('role').value;
+        
+        if (!role) {
+          throw new Error('Please select a role');
+        }
+        
+        updateSteps(3);
+        
+        const adminData = {
+          id: currentUser.uid,
+          email: currentUser.email,
+          fullName: fullName,
+          role: role,
+          permissions: DEFAULT_PERMISSIONS[role],
+          isActive: true,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          lastLogin: new Date().toISOString()
+        };
+        
+        await setDoc(doc(db, 'adminUsers', currentUser.uid), adminData);
+        
+        showMessage('🎉 Success! Admin user created. You can now access the admin panel at /admin', 'success');
+        
+        setTimeout(() => {
+          window.location.href = '/admin';
+        }, 2000);
+        
+      } catch (error) {
+        console.error('Error creating admin:', error);
+        showMessage('❌ Failed to create admin: ' + error.message, 'error');
+        createBtn.disabled = false;
+        createBtn.textContent = '✨ Create Admin User';
+      }
+    };
+
+    window.logout = async () => {
+      try {
+        await signOut(auth);
+        document.getElementById('loginSection').style.display = 'block';
+        document.getElementById('adminForm').style.display = 'none';
+        updateSteps(1);
+        showMessage('👋 Logged out successfully', 'success');
+      } catch (error) {
+        showMessage('❌ Logout failed: ' + error.message, 'error');
+      }
+    };
+
+    // Check auth state on load
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        currentUser = user;
+        document.getElementById('loginSection').style.display = 'none';
+        document.getElementById('adminForm').style.display = 'block';
+        document.getElementById('email').value = user.email;
+        document.getElementById('fullName').value = user.displayName || '';
+        updateSteps(2);
+      }
+    });
+  </script>
+</body>
+</html>

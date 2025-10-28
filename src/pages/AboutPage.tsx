@@ -122,9 +122,15 @@ export default function AboutPage() {
                 <div className="absolute -bottom-4 md:-bottom-6 -left-3 md:-left-6 bg-white p-3 md:p-6 rounded-lg md:rounded-xl shadow-xl">
                   <div className="flex items-center space-x-2 md:space-x-4">
                     <div className="flex -space-x-2">
-                      <img className="w-8 h-8 md:w-10 md:h-10 rounded-full border-2 border-white" src="https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=40&h=40&q=80" alt="Team member" />
-                      <img className="w-8 h-8 md:w-10 md:h-10 rounded-full border-2 border-white" src="https://images.unsplash.com/photo-1494790108755-2616b332446c?auto=format&fit=crop&w=40&h=40&q=80" alt="Team member" />
-                      <img className="w-8 h-8 md:w-10 md:h-10 rounded-full border-2 border-white" src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=40&h=40&q=80" alt="Team member" />
+                      <div className="w-8 h-8 md:w-10 md:h-10 rounded-full border-2 border-white bg-gradient-to-br from-primary-600 to-primary-700 flex items-center justify-center text-white text-xs font-bold">
+                        <Users className="w-4 h-4 md:w-5 md:h-5" />
+                      </div>
+                      <div className="w-8 h-8 md:w-10 md:h-10 rounded-full border-2 border-white bg-gradient-to-br from-secondary-600 to-secondary-700 flex items-center justify-center text-white text-xs font-bold">
+                        <Award className="w-4 h-4 md:w-5 md:h-5" />
+                      </div>
+                      <div className="w-8 h-8 md:w-10 md:h-10 rounded-full border-2 border-white bg-gradient-to-br from-green-600 to-green-700 flex items-center justify-center text-white text-xs font-bold">
+                        <CheckCircle className="w-4 h-4 md:w-5 md:h-5" />
+                      </div>
                       <div className="w-8 h-8 md:w-10 md:h-10 rounded-full border-2 border-white bg-primary-600 flex items-center justify-center text-white text-xs md:text-sm font-bold">
                         +50
                       </div>

@@ -11,30 +11,12 @@ import {
   CreditCard, 
   Clock, 
   AlertCircle,
-  CheckCircle 
+  CheckCircle,
+  Calendar
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../contexts/AuthContext';
-import { useCart } from '../contexts/CartContext';
-
-interface CartItem {
-  id: string;
-  name: string;
-  price: number;
-  originalPrice?: number;
-  duration: string;
-  provider?: string;
-  image: string;
-  quantity: number;
-  date: string;
-  time: string;
-  addons?: {
-    id: string;
-    name: string;
-    price: number;
-    duration?: string;
-  }[];
-}
+import { useCart, type CartItem } from '../contexts/CartContext';
 
 interface CartTotals {
   subtotal: number;
@@ -188,7 +170,7 @@ export default function CartPage() {
             initial={{ opacity: 0, y: 50 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 50 }}
-            className="fixed bottom-4 right-4 z-50"
+            className="fixed top-4 right-4 z-50"
           >
             <div className={`flex items-center space-x-2 px-4 py-3 rounded-lg shadow-lg ${
               toastType === 'success' ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'
@@ -222,7 +204,7 @@ export default function CartPage() {
               <div className="space-y-6">
                 {cartItems.map((item: CartItem, index: number) => (
                   <motion.div
-                    key={item.id}
+                    key={item.cartItemId || item.id}
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -20 }}
@@ -246,11 +228,19 @@ export default function CartPage() {
                             <Clock className="h-3 w-3 md:h-4 md:w-4 mr-1" />
                             <span>{item.duration}</span>
                           </div>
+                          <div className="flex items-center">
+                            <Calendar className="h-3 w-3 md:h-4 md:w-4 mr-1" />
+                            <span>{item.date}</span>
+                          </div>
+                          <div className="flex items-center">
+                            <Clock className="h-3 w-3 md:h-4 md:w-4 mr-1" />
+                            <span>{item.time}</span>
+                          </div>
                         </div>
                         
                         <div className="flex flex-wrap items-center gap-2 md:gap-4 mb-3">
                           <span className="text-lg md:text-xl font-bold text-gray-900">
-                            ₹{calculateItemTotal(item)}
+                            ₹{item.price * item.quantity}
                           </span>
                           {item.originalPrice && (
                             <>
@@ -277,6 +267,10 @@ export default function CartPage() {
                                 <span className="font-medium">₹{addon.price * item.quantity}</span>
                               </div>
                             ))}
+                            <div className="flex justify-between text-sm md:text-base font-bold text-gray-900 pt-2 border-t border-gray-200 mt-2">
+                              <span>Total:</span>
+                              <span>₹{calculateItemTotal(item)}</span>
+                            </div>
                           </div>
                         )}
 
@@ -284,7 +278,7 @@ export default function CartPage() {
                           <div className="flex items-center justify-between sm:justify-start gap-3">
                             <div className="flex items-center bg-gray-100 rounded-lg">
                               <button
-                                onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                                onClick={() => updateQuantity(item.cartItemId || item.id, item.quantity - 1)}
                                 className="p-2 hover:bg-gray-200 rounded-l-lg transition-colors"
                                 aria-label="Decrease quantity"
                               >
@@ -294,7 +288,7 @@ export default function CartPage() {
                                 {item.quantity}
                               </span>
                               <button
-                                onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                                onClick={() => updateQuantity(item.cartItemId || item.id, item.quantity + 1)}
                                 className="p-2 hover:bg-gray-200 rounded-r-lg transition-colors"
                                 aria-label="Increase quantity"
                               >
@@ -303,7 +297,7 @@ export default function CartPage() {
                             </div>
                             
                             <button
-                              onClick={() => removeItem(item.id)}
+                              onClick={() => removeItem(item.cartItemId || item.id)}
                               className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
                               aria-label="Remove item"
                             >

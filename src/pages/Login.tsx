@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Mail, Lock, AlertCircle, Eye, EyeOff, CheckCircle } from 'lucide-react';
@@ -18,7 +18,33 @@ export default function Login() {
   
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, sendPasswordResetEmail } = useAuth();
+  const { user, login, sendPasswordResetEmail, loading } = useAuth();
+
+  // Redirect if user is already logged in
+  useEffect(() => {
+    if (!loading && user) {
+      console.log('[Login] User already logged in, redirecting...');
+      const returnPath = (location.state as any)?.returnPath || '/';
+      navigate(returnPath, { replace: true });
+    }
+  }, [user, loading, navigate, location]);
+
+  // Show loading while checking auth status
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary-50 to-secondary-50">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 mx-auto"></div>
+          <p className="mt-4 text-gray-600">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Don't render login form if user is logged in
+  if (user) {
+    return null;
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

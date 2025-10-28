@@ -335,6 +335,24 @@ function CheckoutPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Run only once on mount
 
+  // Auto-scroll when step changes
+  useEffect(() => {
+    if (step === 2) {
+      // Scroll to date/time section on step 2
+      setTimeout(() => {
+        const dateTimeSection = document.querySelector('[name="preferredDate"]');
+        if (dateTimeSection) {
+          dateTimeSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, 100);
+    } else if (step === 3) {
+      // Scroll to payment section on step 3
+      setTimeout(() => {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }, 100);
+    }
+  }, [step]);
+
   // Show toast message helper
   const showToastMessage = (message: string, type: 'success' | 'error') => {
     setToastMessage(message);

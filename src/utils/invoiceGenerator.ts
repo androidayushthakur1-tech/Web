@@ -197,7 +197,7 @@ ${orderData.address?.fullName}
 ${orderData.address?.phone}
 ${[orderData.address?.houseNumber, orderData.address?.streetAddress, orderData.address?.city].filter(Boolean).join(', ')}
 
-Visit: https://rapsappweb-4f4b6.web.app
+Visit: www.rapsapp.in
 Contact: +91 7018401540
   `.trim();
 

@@ -1,15 +1,17 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { User, ShoppingBag, Settings, Star, MapPin, Phone, Mail, Edit2, Plus, Check, AlertCircle, Lock, Trash2, Send, CreditCard, Clock, Wallet, Download, Share2, RefreshCw } from 'lucide-react';
+import { User, ShoppingBag, Settings, Star, MapPin, Phone, Mail, Edit2, Plus, Check, AlertCircle, Lock, Trash2, Send, CreditCard, Clock, Wallet, Download, Share2, RefreshCw, Camera, X, MessageSquare } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, orderBy } from 'firebase/firestore';
-import { db } from '../config/firebase';
+import { db, storage } from '../config/firebase';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { sendEmailVerification, updatePassword, updateProfile, EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth';
 import type { UserProfile, UserAddress } from '../types/user';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { generateInvoicePDF, shareOrderDetails } from '../utils/invoiceGenerator';
 import { useCart } from '../contexts/CartContext';
+import { FeedbackModal } from '../components/FeedbackModal';
 
 export default function AccountPage() {
   const { user, loading: authLoading } = useAuth();
@@ -52,6 +54,10 @@ export default function AccountPage() {
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelLoading, setCancelLoading] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [showProfileWarning, setShowProfileWarning] = useState(false);
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+  const [feedbackOrder, setFeedbackOrder] = useState<any>(null);
 
   const fetchUserProfile = async () => {
     if (!user) {
@@ -506,6 +512,82 @@ export default function AccountPage() {
       setLoading(false);
     }
   };
+
+  // Handle profile photo upload
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !user) return;
+
+    // Validate file type
+    if (!file.type.startsWith('image/')) {
+      setError('Please upload an image file');
+      return;
+    }
+
+    // Validate file size (max 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Image size should be less than 5MB');
+      return;
+    }
+
+    try {
+      setUploadingPhoto(true);
+      setError(null);
+
+      // Create a reference to the file location
+      const storageRef = ref(storage, `users/${user.uid}/profile/profile.jpg`);
+
+      // Upload the file
+      await uploadBytes(storageRef, file);
+
+      // Get the download URL
+      const photoURL = await getDownloadURL(storageRef);
+
+      // Update user profile in Firestore
+      const userRef = doc(db, 'users', user.uid);
+      await updateDoc(userRef, {
+        profileImage: photoURL,
+        updatedAt: new Date().toISOString()
+      });
+
+      // Update Firebase Auth profile
+      await updateProfile(user, {
+        photoURL: photoURL
+      });
+
+      // Refresh profile
+      await fetchUserProfile();
+      setSuccessMessage('Profile photo updated successfully');
+    } catch (err: any) {
+      console.error('Error uploading photo:', err);
+      setError(`Failed to upload photo: ${err.message || 'Unknown error'}`);
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  // Check if profile is complete
+  const isProfileComplete = (profile: UserProfile | null): boolean => {
+    if (!profile) return false;
+    
+    const hasBasicInfo = !!(
+      profile.fullName && 
+      profile.phoneNumber && 
+      profile.email
+    );
+    
+    const hasAddress = profile.addresses && profile.addresses.length > 0;
+    
+    return hasBasicInfo && hasAddress;
+  };
+
+  // Check profile completeness on load
+  useEffect(() => {
+    if (userProfile && activeTab === 'profile') {
+      const isComplete = isProfileComplete(userProfile);
+      setShowProfileWarning(!isComplete);
+    }
+  }, [userProfile, activeTab]);
 
   const handleAddAddress = async () => {
     if (!user || !userProfile) return;
@@ -973,6 +1055,31 @@ export default function AccountPage() {
                   </motion.div>
                 )}
 
+                {/* Profile Completion Warning */}
+                {showProfileWarning && activeTab === 'profile' && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="mb-6 p-4 bg-yellow-50 border border-yellow-200 text-yellow-800 rounded-lg flex items-center justify-between"
+                  >
+                    <div className="flex items-center">
+                      <AlertCircle className="h-5 w-5 mr-2 flex-shrink-0" />
+                      <div>
+                        <p className="font-semibold">Complete Your Profile</p>
+                        <p className="text-sm text-yellow-700">
+                          Please add your full name, phone number, and at least one address before booking services.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => setShowProfileWarning(false)}
+                      className="ml-4 text-yellow-600 hover:text-yellow-700"
+                    >
+                      <X className="h-5 w-5" />
+                    </button>
+                  </motion.div>
+                )}
+
                 {/* Profile Tab */}
                 {activeTab === 'profile' && (
                   <motion.div
@@ -989,6 +1096,42 @@ export default function AccountPage() {
                         <Edit2 className="h-4 w-4 mr-1" />
                         {isEditing ? 'Cancel' : 'Edit'}
                       </button>
+                    </div>
+
+                    {/* Profile Photo Section */}
+                    <div className="mb-8 flex flex-col items-center">
+                      <div className="relative">
+                        <div className="w-32 h-32 rounded-full overflow-hidden bg-gray-200 flex items-center justify-center">
+                          {userProfile?.profileImage || user?.photoURL ? (
+                            <img 
+                              src={userProfile?.profileImage || user?.photoURL || ''} 
+                              alt="Profile" 
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <User className="w-16 h-16 text-gray-400" />
+                          )}
+                        </div>
+                        <label 
+                          htmlFor="photo-upload" 
+                          className="absolute bottom-0 right-0 bg-primary-600 text-white p-2 rounded-full cursor-pointer hover:bg-primary-700 transition-colors"
+                        >
+                          {uploadingPhoto ? (
+                            <div className="animate-spin h-5 w-5 border-2 border-white border-t-transparent rounded-full"></div>
+                          ) : (
+                            <Camera className="h-5 w-5" />
+                          )}
+                        </label>
+                        <input
+                          id="photo-upload"
+                          type="file"
+                          accept="image/*"
+                          onChange={handlePhotoUpload}
+                          className="hidden"
+                          disabled={uploadingPhoto}
+                        />
+                      </div>
+                      <p className="mt-2 text-sm text-gray-500">Click camera icon to upload photo</p>
                     </div>
 
                     {isEditing ? (
@@ -1502,7 +1645,7 @@ export default function AccountPage() {
 
                               {/* Action Buttons */}
                               <div className="border-t border-gray-200 pt-4 mt-4">
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className={`grid grid-cols-1 gap-3 ${order.status === 'completed' && !order.feedbackSubmitted ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
                                   {/* Rebook Button */}
                                   <button
                                     onClick={() => handleRebook(order)}
@@ -1529,6 +1672,20 @@ export default function AccountPage() {
                                     <Share2 className="h-4 w-4" />
                                     Share
                                   </button>
+
+                                  {/* Give Feedback Button - Only for completed orders without feedback */}
+                                  {order.status === 'completed' && !order.feedbackSubmitted && (
+                                    <button
+                                      onClick={() => {
+                                        setFeedbackOrder(order);
+                                        setShowFeedbackModal(true);
+                                      }}
+                                      className="flex items-center justify-center gap-2 px-4 py-2.5 bg-purple-50 text-purple-600 rounded-lg hover:bg-purple-100 transition-colors font-medium text-sm"
+                                    >
+                                      <MessageSquare className="h-4 w-4" />
+                                      Give Feedback
+                                    </button>
+                                  )}
                                 </div>
                               </div>
 
@@ -1790,6 +1947,41 @@ export default function AccountPage() {
             </div>
           </motion.div>
         </div>
+      )}
+
+      {/* Feedback Modal */}
+      {showFeedbackModal && feedbackOrder && (
+        <FeedbackModal
+          orderId={feedbackOrder.id}
+          serviceId={feedbackOrder.items?.[0]?.id || ''}
+          serviceName={feedbackOrder.items?.[0]?.name || 'Service'}
+          onClose={() => {
+            setShowFeedbackModal(false);
+            setFeedbackOrder(null);
+          }}
+          onSuccess={async () => {
+            // Update the order to mark feedback as submitted
+            try {
+              const orderRef = doc(db, 'orders', feedbackOrder.id);
+              await updateDoc(orderRef, {
+                feedbackSubmitted: true,
+                feedbackSubmittedAt: new Date().toISOString()
+              });
+              
+              // Refresh orders list
+              await fetchOrders();
+              
+              setShowFeedbackModal(false);
+              setFeedbackOrder(null);
+              
+              setSuccessMessage('Thank you for your feedback!');
+              setTimeout(() => setSuccessMessage(null), 3000);
+            } catch (error) {
+              console.error('Error updating order:', error);
+              setError('Failed to save feedback status');
+            }
+          }}
+        />
       )}
     </div>
   );

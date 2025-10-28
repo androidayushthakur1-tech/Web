@@ -157,6 +157,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const logout = async () => {
     try {
+      // Note: Cart is already saved to Firestore automatically via CartContext
+      // We only clear localStorage to prevent cross-user data leaks
+      // The cart will be restored from Firestore when user logs back in
+      localStorage.removeItem('cart');
+      console.log('[Auth] Cleared cart from localStorage on logout (cart preserved in Firestore)');
+      
       await signOut(auth);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred during logout');

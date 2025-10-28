@@ -1,11 +1,14 @@
 import { motion } from 'framer-motion';
 import { ArrowRight, Star } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { getCategories, getServicesByCategory } from '../utils/servicesUtils';
-import type { Category } from '../utils/types';
+import { useCategories, useServices } from '../hooks/useFirestoreServices';
+import LoadingSpinner from './LoadingSpinner';
 
 export default function Services() {
-  const categories = getCategories();
+  const { categories, loading: categoriesLoading } = useCategories();
+  const { services, loading: servicesLoading } = useServices();
+
+  const loading = categoriesLoading || servicesLoading;
 
   const containerVariants = {
     hidden: { opacity: 0 },
@@ -37,23 +40,35 @@ export default function Services() {
 
   // Helper function to get service count for a category
   const getServiceCount = (categoryId: string) => {
-    return getServicesByCategory(categoryId).length;
+    return services.filter(s => s.categoryId === categoryId || s.category === categoryId).length;
   };
 
   // Helper function to calculate average rating for a category
   const getCategoryRating = (categoryId: string) => {
-    const services = getServicesByCategory(categoryId);
-    if (services.length === 0) return null;
+    const categoryServices = services.filter(s => s.categoryId === categoryId || s.category === categoryId);
+    if (categoryServices.length === 0) return null;
     
-    const totalRating = services.reduce((sum, service) => sum + service.rating, 0);
-    const avgRating = totalRating / services.length;
-    const totalReviews = services.reduce((sum, service) => sum + service.reviewCount, 0);
+    const totalRating = categoryServices.reduce((sum, service) => sum + (service.rating || 0), 0);
+    const avgRating = totalRating / categoryServices.length;
+    const totalReviews = categoryServices.reduce((sum, service) => sum + (service.reviewCount || service.reviews || 0), 0);
     
     return {
       rating: Math.round(avgRating * 10) / 10,
       reviewCount: totalReviews
     };
   };
+
+  if (loading) {
+    return (
+      <section className="py-16 bg-gray-50">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex justify-center items-center min-h-[400px]">
+            <LoadingSpinner />
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="py-16 bg-gray-50">
@@ -83,7 +98,7 @@ export default function Services() {
           viewport={{ once: true }}
           className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-12"
         >
-          {categories.map((category: Category) => {
+          {categories.map((category) => {
             const serviceCount = getServiceCount(category.id);
             const categoryStats = getCategoryRating(category.id);
             

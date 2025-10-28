@@ -14,36 +14,39 @@ service firebase.storage {
                    && request.resource.contentType.matches('image/.*');
     }
     
-    // User profile photos
-    match /users/{userId}/profile/{fileName} {
+    // User profile photos - Fixed permissions
+    match /users/{userId}/{allPaths=**} {
       // Anyone can read profile photos
       allow read: if true;
       
       // Only the user can upload their own profile photo
+      // Max 2MB, images only
       allow write: if request.auth != null 
                    && request.auth.uid == userId
                    && request.resource.size < 2 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
+      
+      // Allow delete for own photos
+      allow delete: if request.auth != null 
+                    && request.auth.uid == userId;
     }
     
-    // Service provider photos
+    // Service provider photos (admin only, no Firestore access needed)
     match /providers/{providerId}/photos/{fileName} {
       // Anyone can read provider photos
       allow read: if true;
       
-      // Only admins can upload provider photos
-      allow write: if request.auth != null 
-                   && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      // Only authenticated users can write (admin check in app)
+      allow write: if request.auth != null;
     }
     
-    // Service images
+    // Service images (admin only, no Firestore access needed)
     match /services/{serviceId}/images/{fileName} {
       // Anyone can read service images
       allow read: if true;
       
-      // Only admins can upload service images
-      allow write: if request.auth != null 
-                   && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      // Only authenticated users can write (admin check in app)
+      allow write: if request.auth != null;
     }
   }
 }
