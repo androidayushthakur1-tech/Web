@@ -6,7 +6,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, orderBy } from 'firebase/firestore';
 import { db, storage } from '../config/firebase';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { sendEmailVerification, updatePassword, updateProfile, EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth';
+import { sendEmailVerification, updatePassword, updateProfile, EmailAuthProvider, reauthenticateWithCredential, reload } from 'firebase/auth';
 import type { UserProfile, UserAddress } from '../types/user';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { generateInvoicePDF, shareOrderDetails } from '../utils/invoiceGenerator';
@@ -130,6 +130,24 @@ export default function AccountPage() {
         if (!profileData.uid || !profileData.email || !profileData.fullName) {
           console.error('Invalid profile data:', profileData);
           throw new Error('Invalid user profile data');
+        }
+
+        // Sync emailVerified status from Firebase Auth to Firestore
+        if (profileData.isEmailVerified !== user.emailVerified) {
+          console.log('Email verification status mismatch - syncing from Firebase Auth');
+          profileData.isEmailVerified = user.emailVerified;
+          
+          // Update Firestore with the correct email verification status
+          try {
+            await setDoc(userRef, { 
+              isEmailVerified: user.emailVerified,
+              updatedAt: new Date().toISOString()
+            }, { merge: true });
+            console.log('Successfully synced email verification status to Firestore');
+          } catch (syncErr) {
+            console.error('Error syncing email verification status:', syncErr);
+            // Don't throw - we can still use the corrected data from auth
+          }
         }
 
         // Find and set the default/selected address
@@ -256,6 +274,44 @@ export default function AccountPage() {
 
     initializeProfile();
   }, [user?.uid, authLoading]); // Include authLoading in dependencies
+
+  // Check for email verification status updates
+  useEffect(() => {
+    const checkEmailVerification = async () => {
+      if (!user) return;
+
+      try {
+        // Reload the user to get the latest emailVerified status from Firebase Auth
+        await reload(user);
+        
+        // If email was just verified, refresh the profile to show the updated status
+        if (user.emailVerified && userProfile && !userProfile.isEmailVerified) {
+          console.log('Email verification detected - refreshing profile');
+          fetchUserProfile();
+        }
+      } catch (error) {
+        console.error('Error checking email verification:', error);
+      }
+    };
+
+    // Check immediately on mount
+    checkEmailVerification();
+
+    // Also check when the window regains focus (user comes back from verifying email)
+    const handleFocus = () => {
+      checkEmailVerification();
+    };
+
+    window.addEventListener('focus', handleFocus);
+    
+    // Set up an interval to check periodically (every 5 seconds)
+    const intervalId = setInterval(checkEmailVerification, 5000);
+
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      clearInterval(intervalId);
+    };
+  }, [user, userProfile]);
 
   // Fetch orders on mount and when user changes
   useEffect(() => {
