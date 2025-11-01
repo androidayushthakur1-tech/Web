@@ -56,6 +56,14 @@ export default function ServiceDetailPage() {
   const [toastMessage, setToastMessage] = useState('');
   const [toastType, setToastType] = useState<'success' | 'error'>('success');
   const [showReviewModal, setShowReviewModal] = useState(false);
+  const [showQuoteModal, setShowQuoteModal] = useState(false);
+  const [quoteFormData, setQuoteFormData] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    message: ''
+  });
+  const [quoteSubmitting, setQuoteSubmitting] = useState(false);
 
   // Restore booking details if redirected from login
   useEffect(() => {
@@ -181,12 +189,19 @@ export default function ServiceDetailPage() {
         
         if (userDoc.exists()) {
           const userData = userDoc.data();
-          const hasBasicInfo = !!(userData.fullName && userData.phoneNumber && userData.email);
-          const hasAddress = userData.addresses && userData.addresses.length > 0;
+          const missingFields = [];
           
-          if (!hasBasicInfo || !hasAddress) {
+          // Check required fields (excluding profile image)
+          if (!userData.fullName) missingFields.push('Full Name');
+          if (!userData.phoneNumber) missingFields.push('Phone Number');
+          if (!userData.email) missingFields.push('Email Address');
+          
+          const hasAddress = userData.addresses && userData.addresses.length > 0;
+          if (!hasAddress) missingFields.push('Delivery Address');
+          
+          if (missingFields.length > 0) {
             setToastType('error');
-            setToastMessage('Please complete your profile and add an address before booking.');
+            setToastMessage(`Please complete your profile. Missing: ${missingFields.join(', ')}`);
             setShowToast(true);
             setTimeout(() => {
               setShowToast(false);
@@ -278,6 +293,71 @@ export default function ServiceDetailPage() {
     setTimeout(() => {
       setShowToast(false);
     }, 3000);
+  };
+
+  const handleQuoteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    if (!service) return;
+    
+    // Validation
+    if (!quoteFormData.name || !quoteFormData.email || !quoteFormData.phone) {
+      setToastType('error');
+      setToastMessage('Please fill all required fields');
+      setShowToast(true);
+      return;
+    }
+
+    setQuoteSubmitting(true);
+
+    try {
+      const response = await fetch('https://api.web3forms.com/submit', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify({
+          access_key: 'f01dd54f-e65b-41ca-9a74-f7c15ccb08ec',
+          subject: `Quote Request for ${service.name}`,
+          from_name: quoteFormData.name,
+          name: quoteFormData.name,
+          email: quoteFormData.email,
+          phone: quoteFormData.phone,
+          service_name: service.name,
+          service_category: service.category,
+          service_price: `₹${service.price}`,
+          message: quoteFormData.message || 'No additional message provided',
+          quote_request: true
+        })
+      });
+
+      const data = await response.json();
+
+      if (data.success) {
+        setToastType('success');
+        setToastMessage('Quote request sent successfully! We will contact you soon.');
+        setShowToast(true);
+        setShowQuoteModal(false);
+        setQuoteFormData({ name: '', email: '', phone: '', message: '' });
+      } else {
+        throw new Error('Failed to send quote request');
+      }
+    } catch (error) {
+      console.error('Quote request error:', error);
+      setToastType('error');
+      setToastMessage('Failed to send quote request. Please try again.');
+      setShowToast(true);
+    } finally {
+      setQuoteSubmitting(false);
+    }
+  };
+
+  const handleQuoteFormChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    setQuoteFormData(prev => ({
+      ...prev,
+      [e.target.name]: e.target.value
+    }));
   };
 
   return (
@@ -473,6 +553,25 @@ export default function ServiceDetailPage() {
                     <div className="flex items-center space-x-1.5 md:space-x-2">
                       <Users className="h-4 w-4 md:h-5 md:w-5 text-green-500" />
                       <span className="text-xs md:text-sm text-gray-600">{service.reviewCount || 0}+ Happy Customers</span>
+                    </div>
+                  </div>
+
+                  {/* Request Quote Section */}
+                  <div className="mt-6 pt-6 border-t border-gray-200">
+                    <div className="bg-gradient-to-r from-secondary-50 to-purple-50 rounded-xl p-6">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h3 className="text-lg font-semibold text-gray-900 mb-2">Need a Custom Quote?</h3>
+                          <p className="text-sm text-gray-600">Get a personalized quote based on your specific requirements</p>
+                        </div>
+                        <button
+                          onClick={() => setShowQuoteModal(true)}
+                          className="flex items-center space-x-2 px-5 py-3 bg-gradient-to-r from-secondary-500 to-secondary-600 text-white rounded-lg hover:from-secondary-600 hover:to-secondary-700 transition-all duration-300 shadow-md hover:shadow-lg font-medium whitespace-nowrap"
+                        >
+                          <MessageSquare className="h-5 w-5" />
+                          <span>Request Quote</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -935,6 +1034,147 @@ export default function ServiceDetailPage() {
             setTimeout(() => setShowToast(false), 3000);
           }}
         />
+      )}
+
+      {/* Quote Request Modal */}
+      {showQuoteModal && service && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.95 }}
+            className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto"
+          >
+            <div className="sticky top-0 bg-gradient-to-r from-secondary-500 to-secondary-600 text-white p-6 rounded-t-2xl">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-2xl font-bold">Request a Quote</h2>
+                  <p className="text-secondary-100 text-sm mt-1">Get a custom quote for {service.name}</p>
+                </div>
+                <button
+                  onClick={() => setShowQuoteModal(false)}
+                  className="text-white hover:bg-white/20 rounded-full p-2 transition-colors"
+                >
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <form onSubmit={handleQuoteSubmit} className="p-6 space-y-4">
+              {/* Service Info */}
+              <div className="bg-gray-50 rounded-lg p-4 mb-4">
+                <div className="flex items-center space-x-3">
+                  <div className="w-16 h-16 rounded-lg overflow-hidden flex-shrink-0">
+                    <img
+                      src={service.images?.[0] || service.image}
+                      alt={service.name}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-gray-900">{service.name}</h3>
+                    <p className="text-sm text-gray-600">{service.category}</p>
+                    <p className="text-sm font-semibold text-primary-600">₹{service.price}</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Form Fields */}
+              <div>
+                <label htmlFor="quote-name" className="block text-sm font-medium text-gray-700 mb-2">
+                  Full Name *
+                </label>
+                <input
+                  type="text"
+                  id="quote-name"
+                  name="name"
+                  required
+                  value={quoteFormData.name}
+                  onChange={handleQuoteFormChange}
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-secondary-500 focus:border-transparent"
+                  placeholder="Enter your name"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="quote-email" className="block text-sm font-medium text-gray-700 mb-2">
+                  Email Address *
+                </label>
+                <input
+                  type="email"
+                  id="quote-email"
+                  name="email"
+                  required
+                  value={quoteFormData.email}
+                  onChange={handleQuoteFormChange}
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-secondary-500 focus:border-transparent"
+                  placeholder="your.email@example.com"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="quote-phone" className="block text-sm font-medium text-gray-700 mb-2">
+                  Phone Number *
+                </label>
+                <input
+                  type="tel"
+                  id="quote-phone"
+                  name="phone"
+                  required
+                  value={quoteFormData.phone}
+                  onChange={handleQuoteFormChange}
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-secondary-500 focus:border-transparent"
+                  placeholder="10-digit mobile number"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="quote-message" className="block text-sm font-medium text-gray-700 mb-2">
+                  Additional Requirements (Optional)
+                </label>
+                <textarea
+                  id="quote-message"
+                  name="message"
+                  rows={4}
+                  value={quoteFormData.message}
+                  onChange={handleQuoteFormChange}
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-secondary-500 focus:border-transparent resize-none"
+                  placeholder="Tell us about your specific requirements..."
+                />
+              </div>
+
+              {/* Submit Button */}
+              <div className="flex space-x-3 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setShowQuoteModal(false)}
+                  className="flex-1 px-6 py-3 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={quoteSubmitting}
+                  className="flex-1 px-6 py-3 bg-gradient-to-r from-secondary-500 to-secondary-600 text-white rounded-lg hover:from-secondary-600 hover:to-secondary-700 transition-all duration-300 font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
+                >
+                  {quoteSubmitting ? (
+                    <>
+                      <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                      <span>Sending...</span>
+                    </>
+                  ) : (
+                    <>
+                      <MessageSquare className="h-5 w-5" />
+                      <span>Send Request</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        </div>
       )}
         </>
       )}

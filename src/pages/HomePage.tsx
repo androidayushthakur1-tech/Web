@@ -19,6 +19,7 @@ import { Link } from 'react-router-dom';
 import { useServices, usePackages, useCategories, type ServicePackage } from '../hooks/useFirestoreServices';
 import LoadingSpinner from '../components/LoadingSpinner';
 import PackagesSection from '../components/PackagesSection';
+import AnimatedCounter from '../components/AnimatedCounter';
 
 // Hero Section Component
 function Hero() {
@@ -41,7 +42,7 @@ function Hero() {
             className="inline-flex items-center bg-white/10 backdrop-blur-sm rounded-full px-4 py-2 mb-6"
           >
             <Star className="h-4 w-4 text-yellow-400 mr-2" />
-            <span className="text-sm font-medium">Rated 4.9/5 by 50,000+ customers</span>
+            <span className="text-sm font-medium">Rated 4.9/5 by 5,000+ customers</span>
           </motion.div>
 
           {/* Main Heading */}
@@ -100,13 +101,19 @@ function Hero() {
             className="grid grid-cols-2 md:grid-cols-4 gap-6"
           >
             {[
-              { number: '50,000+', label: 'Happy Customers' },
-              { number: '1000+', label: 'Service Professionals' },
-              { number: '8', label: 'Service Categories' },
-              { number: '24/7', label: 'Customer Support' }
+              { number: '5000+', label: 'Happy Customers', animate: true },
+              { number: '1000+', label: 'Service Professionals', animate: true },
+              { number: '8+', label: 'Service Categories', animate: true },
+              { number: '24/7', label: 'Customer Support', animate: false }
             ].map((stat, index) => (
               <div key={index} className="text-center">
-                <div className="text-3xl md:text-4xl font-bold mb-2">{stat.number}</div>
+                <div className="text-3xl md:text-4xl font-bold mb-2">
+                  {stat.animate ? (
+                    <AnimatedCounter value={stat.number} duration={2000} />
+                  ) : (
+                    stat.number
+                  )}
+                </div>
                 <div className="text-primary-200">{stat.label}</div>
               </div>
             ))}
@@ -314,11 +321,111 @@ function ServiceFinder() {
           </div>
         </div>
 
-        {/* Horizontal Scrollable Cards - Auto Scroll */}
+        {/* Responsive Grid Cards */}
         <div className="relative">
+          {/* Desktop/Tablet: Grid Layout | Mobile: Horizontal Scroll */}
+          <div className="hidden md:grid md:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
+            {filteredServicesList.slice(0, 4).map((service, index) => {
+              const discount = service.discount || (service.originalPrice && service.price 
+                ? parseFloat((((service.originalPrice - service.price) / service.originalPrice) * 100).toFixed(1))
+                : 0);
+              
+              return (
+              <motion.div
+                key={service.id}
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ delay: index * 0.1 }}
+              >
+                <div className="group bg-white rounded-xl shadow-sm hover:shadow-xl border border-gray-200 overflow-hidden transition-all duration-300 hover:-translate-y-1 h-full flex flex-col">
+                  {/* Compact Image Section */}
+                  <div className="relative h-44 overflow-hidden bg-gray-50">
+                    <img
+                      src={service.image}
+                      alt={service.name}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                    
+                    {/* Compact Badges */}
+                    <div className="absolute top-2 left-2 right-2 flex justify-between items-start">
+                      <div className="flex flex-col gap-1.5">
+                        {service.popular && (
+                          <span className="bg-yellow-500 text-white px-2.5 py-0.5 rounded-md text-xs font-bold shadow-md">
+                            Popular
+                          </span>
+                        )}
+                        {discount > 0 && (
+                          <span className="bg-red-500 text-white px-2.5 py-0.5 rounded-md text-xs font-bold shadow-md">
+                            {discount}% OFF
+                          </span>
+                        )}
+                      </div>
+                      {/* Category Chip */}
+                      <span className="bg-white/95 backdrop-blur-sm text-primary-700 text-xs font-semibold px-2.5 py-1 rounded-md shadow-sm">
+                        {service.category}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Compact Card Content */}
+                  <div className="p-4 flex flex-col flex-grow">
+                    {/* Service Name */}
+                    <h3 className="font-bold text-gray-900 text-sm mb-2 line-clamp-2 min-h-[2.5rem] group-hover:text-primary-600 transition-colors">
+                      {service.name}
+                    </h3>
+
+                    {/* Compact Stats Row */}
+                    <div className="flex items-center gap-3 mb-3 text-xs text-gray-600">
+                      <div className="flex items-center gap-1">
+                        <Star className="h-3.5 w-3.5 text-yellow-400 fill-current" />
+                        <span className="font-semibold text-gray-900">{service.rating}</span>
+                        <span className="text-gray-500">({service.reviewCount || service.reviews || 0})</span>
+                      </div>
+                      <div className="h-3 w-px bg-gray-300"></div>
+                      <div className="flex items-center gap-1">
+                        <Clock className="h-3.5 w-3.5" />
+                        <span>{service.duration}</span>
+                      </div>
+                    </div>
+
+                    {/* Pricing Section */}
+                    <div className="flex items-baseline justify-between mb-3">
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-xl font-black text-gray-900">
+                          ₹{service.price.toLocaleString()}
+                        </span>
+                        {service.originalPrice && service.originalPrice > service.price && (
+                          <span className="text-xs text-gray-400 line-through">
+                            ₹{service.originalPrice.toLocaleString()}
+                          </span>
+                        )}
+                      </div>
+                      {service.originalPrice && service.originalPrice > service.price && (
+                        <span className="text-xs text-green-600 font-bold">
+                          Save ₹{(service.originalPrice - service.price).toLocaleString()}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Compact CTA Button */}
+                    <Link 
+                      to={`/services/${service.id}`}
+                      className="w-full bg-primary-600 hover:bg-primary-700 text-white py-2.5 px-4 rounded-lg text-sm font-semibold transition-colors text-center mt-auto flex items-center justify-center gap-1.5"
+                    >
+                      Book Now
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                </div>
+              </motion.div>
+            )})}
+          </div>
+
+          {/* Mobile: Horizontal Scroll */}
           <div 
             ref={scrollContainerRef}
-            className="flex gap-5 overflow-x-auto pb-4 snap-x snap-mandatory scroll-smooth"
+            className="flex md:hidden gap-5 overflow-x-auto pb-4 snap-x snap-mandatory scroll-smooth"
             style={{
               scrollbarWidth: 'none',
               msOverflowStyle: 'none',
@@ -345,63 +452,63 @@ function ServiceFinder() {
                 whileInView={{ opacity: 1, x: 0 }}
                 viewport={{ once: true }}
                 transition={{ delay: index * 0.05 }}
-                className="flex-none w-[280px] snap-start"
+                className="flex-none w-[300px] snap-start"
               >
-                <div className="bg-white rounded-lg shadow-sm hover:shadow-lg border border-gray-200 overflow-hidden transition-all duration-300 hover:-translate-y-1 h-full flex flex-col">
-                  {/* Compact Image */}
-                  <div className="relative h-44 overflow-hidden">
+                <div className="group bg-white rounded-xl shadow-sm hover:shadow-xl border border-gray-200 overflow-hidden transition-all duration-300 hover:-translate-y-1 h-full flex flex-col">
+                  {/* Compact Image Section */}
+                  <div className="relative h-44 overflow-hidden bg-gray-50">
                     <img
                       src={service.image}
                       alt={service.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                     
-                    {/* Minimal Badges */}
-                    <div className="absolute top-2 left-2 flex flex-col gap-1">
-                      {service.popular && (
-                        <span className="bg-yellow-400 text-yellow-900 px-2 py-0.5 rounded text-xs font-semibold">
-                          Popular
-                        </span>
-                      )}
-                      {discount > 0 && (
-                        <span className="bg-red-500 text-white px-2 py-0.5 rounded text-xs font-semibold">
-                          {discount}% OFF
-                        </span>
-                      )}
+                    {/* Compact Badges */}
+                    <div className="absolute top-2 left-2 right-2 flex justify-between items-start">
+                      <div className="flex flex-col gap-1.5">
+                        {service.popular && (
+                          <span className="bg-yellow-500 text-white px-2.5 py-0.5 rounded-md text-xs font-bold shadow-md">
+                            Popular
+                          </span>
+                        )}
+                        {discount > 0 && (
+                          <span className="bg-red-500 text-white px-2.5 py-0.5 rounded-md text-xs font-bold shadow-md">
+                            {discount}% OFF
+                          </span>
+                        )}
+                      </div>
+                      {/* Category Chip */}
+                      <span className="bg-white/95 backdrop-blur-sm text-primary-700 text-xs font-semibold px-2.5 py-1 rounded-md shadow-sm">
+                        {service.category}
+                      </span>
                     </div>
                   </div>
 
                   {/* Compact Card Content */}
                   <div className="p-4 flex flex-col flex-grow">
-                    {/* Category */}
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-semibold text-primary-600 bg-primary-50 px-2 py-0.5 rounded">
-                        {service.category}
-                      </span>
-                    </div>
-
                     {/* Service Name */}
-                    <h3 className="font-semibold text-gray-900 text-sm mb-2 line-clamp-2 min-h-[2.5rem]">
+                    <h3 className="font-bold text-gray-900 text-sm mb-2 line-clamp-2 min-h-[2.5rem] group-hover:text-primary-600 transition-colors">
                       {service.name}
                     </h3>
 
-                    {/* Rating & Duration */}
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center">
-                        <Star className="h-3.5 w-3.5 text-yellow-400 fill-current mr-1" />
-                        <span className="text-xs font-semibold text-gray-900">{service.rating}</span>
-                        <span className="text-xs text-gray-500 ml-1">({service.reviewCount || service.reviews || 0})</span>
+                    {/* Compact Stats Row */}
+                    <div className="flex items-center gap-3 mb-3 text-xs text-gray-600">
+                      <div className="flex items-center gap-1">
+                        <Star className="h-3.5 w-3.5 text-yellow-400 fill-current" />
+                        <span className="font-semibold text-gray-900">{service.rating}</span>
+                        <span className="text-gray-500">({service.reviewCount || service.reviews || 0})</span>
                       </div>
-                      <div className="flex items-center text-gray-500">
-                        <Clock className="h-3.5 w-3.5 mr-1" />
-                        <span className="text-xs">{service.duration}</span>
+                      <div className="h-3 w-px bg-gray-300"></div>
+                      <div className="flex items-center gap-1">
+                        <Clock className="h-3.5 w-3.5" />
+                        <span>{service.duration}</span>
                       </div>
                     </div>
 
-                    {/* Simple Pricing */}
-                    <div className="mb-3">
+                    {/* Pricing Section */}
+                    <div className="flex items-baseline justify-between mb-3">
                       <div className="flex items-baseline gap-2">
-                        <span className="text-xl font-bold text-gray-900">
+                        <span className="text-xl font-black text-gray-900">
                           ₹{service.price.toLocaleString()}
                         </span>
                         {service.originalPrice && service.originalPrice > service.price && (
@@ -411,26 +518,20 @@ function ServiceFinder() {
                         )}
                       </div>
                       {service.originalPrice && service.originalPrice > service.price && (
-                        <p className="text-xs text-green-600 font-medium">
+                        <span className="text-xs text-green-600 font-bold">
                           Save ₹{(service.originalPrice - service.price).toLocaleString()}
-                        </p>
+                        </span>
                       )}
                     </div>
 
-                    {/* Simple CTA */}
+                    {/* Compact CTA Button */}
                     <Link 
                       to={`/services/${service.id}`}
-                      className="w-full bg-primary-600 hover:bg-primary-700 text-white py-2 px-4 rounded-lg text-sm font-semibold transition-colors text-center mt-auto"
+                      className="w-full bg-primary-600 hover:bg-primary-700 text-white py-2.5 px-4 rounded-lg text-sm font-semibold transition-colors text-center mt-auto flex items-center justify-center gap-1.5"
                     >
                       Book Now
+                      <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
-
-                    {/* Provider */}
-                    {service.provider && (
-                      <p className="text-xs text-gray-500 mt-2 text-center">
-                        by <span className="font-medium text-gray-700">{service.provider}</span>
-                      </p>
-                    )}
                   </div>
                 </div>
               </motion.div>
@@ -478,79 +579,57 @@ function AdvertisementSection() {
             {/* Badge */}
             <div className="inline-flex items-center bg-white/10 backdrop-blur-sm border border-white/20 rounded-full px-4 py-2 mb-6">
               <Sparkles className="h-4 w-4 text-yellow-300 mr-2" />
-              <span className="text-sm font-semibold">Smart Service Platform</span>
+              <span className="text-sm font-semibold">Professional Home Services</span>
             </div>
 
             {/* Main Heading */}
-            <h2 className="text-4xl md:text-5xl font-bold mb-6 leading-tight">
-              Transform Your
+            <h2 className="text-4xl md:text-5xl lg:text-6xl font-bold mb-6 leading-tight">
+              Your Home,
               <span className="block bg-gradient-to-r from-yellow-300 via-pink-300 to-purple-300 bg-clip-text text-transparent">
-                Daily Life!
+                Our Priority
               </span>
             </h2>
 
             {/* Description */}
-            <p className="text-xl text-white/90 mb-8 leading-relaxed">
-              Experience seamless home services with verified professionals, instant booking, and guaranteed quality. 
-              Your productivity and comfort are our priorities.
+            <p className="text-xl text-white/90 mb-8 leading-relaxed max-w-xl">
+              Book trusted professionals for home services in minutes. Quality guaranteed, every time.
             </p>
 
-            {/* Features List */}
-            <div className="space-y-4 mb-8">
-              {[
-                { icon: '🚀', text: 'Same-day service availability' },
-                { icon: '✅', text: 'Verified & background-checked professionals' },
-                { icon: '💯', text: 'Quality guarantee on all services' },
-                { icon: '📱', text: 'Real-time service tracking & updates' }
-              ].map((feature, index) => (
-                <motion.div
-                  key={index}
-                  initial={{ opacity: 0, x: -20 }}
-                  whileInView={{ opacity: 1, x: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ delay: index * 0.1 }}
-                  className="flex items-center space-x-3"
-                >
-                  <div className="flex-shrink-0 w-8 h-8 bg-white/20 rounded-full flex items-center justify-center">
-                    <span className="text-lg">{feature.icon}</span>
-                  </div>
-                  <span className="text-white/90">{feature.text}</span>
-                </motion.div>
-              ))}
-            </div>
-
             {/* CTA Buttons */}
-            <div className="flex flex-col sm:flex-row gap-4">
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                className="bg-gradient-to-r from-yellow-400 to-orange-500 hover:from-yellow-500 hover:to-orange-600 text-black font-bold py-4 px-8 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300"
-              >
-                Book Services Now
-              </motion.button>
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                className="bg-white/10 backdrop-blur-sm border border-white/30 text-white font-semibold py-4 px-8 rounded-xl hover:bg-white/20 transition-all duration-300"
-              >
-                View All Services
-              </motion.button>
+            <div className="flex flex-col sm:flex-row gap-4 mb-8">
+              <Link to="/services">
+                <motion.button
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  className="w-full sm:w-auto bg-gradient-to-r from-yellow-400 to-orange-500 hover:from-yellow-500 hover:to-orange-600 text-black font-bold py-4 px-8 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300"
+                >
+                  Browse Services
+                </motion.button>
+              </Link>
+              <Link to="/about">
+                <motion.button
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  className="w-full sm:w-auto bg-white/10 backdrop-blur-sm border border-white/30 text-white font-semibold py-4 px-8 rounded-xl hover:bg-white/20 transition-all duration-300"
+                >
+                  Learn More
+                </motion.button>
+              </Link>
             </div>
 
-            {/* Trust Indicators */}
-            <div className="mt-8 flex items-center space-x-6 text-white/70">
+            {/* Trust Indicators - Simplified */}
+            <div className="flex flex-wrap items-center gap-6 text-white/90 text-sm">
               <div className="flex items-center space-x-2">
                 <Star className="h-5 w-5 text-yellow-400 fill-current" />
-                <span className="font-semibold">4.9/5</span>
-                <span>Rating</span>
+                <span className="font-semibold">4.9/5 Rating</span>
               </div>
               <div className="flex items-center space-x-2">
-                <Shield className="h-5 w-5 text-green-400" />
-                <span>Trusted by 50K+</span>
+                <CheckCircle className="h-5 w-5 text-green-400" />
+                <span>5,000+ Happy Customers</span>
               </div>
               <div className="flex items-center space-x-2">
-                <CheckCircle className="h-5 w-5 text-blue-400" />
-                <span>Verified Services</span>
+                <Shield className="h-5 w-5 text-blue-400" />
+                <span>100% Verified Pros</span>
               </div>
             </div>
           </motion.div>
@@ -563,57 +642,79 @@ function AdvertisementSection() {
             transition={{ duration: 0.8 }}
             className="relative"
           >
-            {/* Main Card */}
-            <div className="bg-white/10 backdrop-blur-lg rounded-3xl p-8 border border-white/20 shadow-2xl">
-              <div className="text-center mb-6">
-                <div className="w-20 h-20 bg-gradient-to-br from-yellow-400 to-orange-500 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                  <CheckCircle className="h-10 w-10 text-white" />
-                </div>
-                <h3 className="text-2xl font-bold text-white mb-2">Service Guarantee</h3>
-                <p className="text-white/80">Quality you can trust</p>
-              </div>
-
-              {/* Stats */}
-              <div className="text-center mb-6">
-                <div className="flex items-center justify-center space-x-2 mb-2">
-                  <span className="text-3xl font-bold text-white">99.9%</span>
-                  <span className="text-lg text-white/80">Success Rate</span>
-                </div>
-                <span className="bg-gradient-to-r from-green-400 to-emerald-500 text-white text-sm font-bold px-3 py-1 rounded-full">
-                  ✓ Satisfaction Guaranteed
-                </span>
-              </div>
-
-              {/* Service Promise */}
-              <div className="space-y-3 mb-6">
-                {['24/7 customer support', 'Money-back guarantee', 'Instant service booking'].map((benefit, index) => (
-                  <div key={index} className="flex items-center space-x-3 text-white/90">
-                    <CheckCircle className="h-4 w-4 text-green-400 flex-shrink-0" />
-                    <span className="text-sm">{benefit}</span>
-                  </div>
-                ))}
-              </div>
-
-              {/* CTA Button */}
-              <motion.button
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                className="w-full bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white font-bold py-3 px-6 rounded-xl shadow-lg transition-all duration-300"
+            {/* Service Benefits Grid */}
+            <div className="grid grid-cols-2 gap-4">
+              {/* Benefit Card 1 */}
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9 }}
+                whileInView={{ opacity: 1, scale: 1 }}
+                viewport={{ once: true }}
+                transition={{ delay: 0.2 }}
+                className="bg-white/10 backdrop-blur-lg rounded-2xl p-6 border border-white/20 hover:bg-white/20 transition-all duration-300"
               >
-                Start Booking Today
-              </motion.button>
+                <div className="w-12 h-12 bg-gradient-to-br from-green-400 to-emerald-500 rounded-xl flex items-center justify-center mb-3">
+                  <CheckCircle className="h-6 w-6 text-white" />
+                </div>
+                <h4 className="text-lg font-bold text-white mb-2">Verified Professionals</h4>
+                <p className="text-white/70 text-sm">Background-checked experts you can trust</p>
+              </motion.div>
+
+              {/* Benefit Card 2 */}
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9 }}
+                whileInView={{ opacity: 1, scale: 1 }}
+                viewport={{ once: true }}
+                transition={{ delay: 0.3 }}
+                className="bg-white/10 backdrop-blur-lg rounded-2xl p-6 border border-white/20 hover:bg-white/20 transition-all duration-300"
+              >
+                <div className="w-12 h-12 bg-gradient-to-br from-blue-400 to-cyan-500 rounded-xl flex items-center justify-center mb-3">
+                  <Shield className="h-6 w-6 text-white" />
+                </div>
+                <h4 className="text-lg font-bold text-white mb-2">Secure Payment</h4>
+                <p className="text-white/70 text-sm">Safe transactions with money-back guarantee</p>
+              </motion.div>
+
+              {/* Benefit Card 3 */}
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9 }}
+                whileInView={{ opacity: 1, scale: 1 }}
+                viewport={{ once: true }}
+                transition={{ delay: 0.4 }}
+                className="bg-white/10 backdrop-blur-lg rounded-2xl p-6 border border-white/20 hover:bg-white/20 transition-all duration-300"
+              >
+                <div className="w-12 h-12 bg-gradient-to-br from-purple-400 to-pink-500 rounded-xl flex items-center justify-center mb-3">
+                  <Clock className="h-6 w-6 text-white" />
+                </div>
+                <h4 className="text-lg font-bold text-white mb-2">Same-Day Service</h4>
+                <p className="text-white/70 text-sm">Fast booking and quick service delivery</p>
+              </motion.div>
+
+              {/* Benefit Card 4 */}
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9 }}
+                whileInView={{ opacity: 1, scale: 1 }}
+                viewport={{ once: true }}
+                transition={{ delay: 0.5 }}
+                className="bg-white/10 backdrop-blur-lg rounded-2xl p-6 border border-white/20 hover:bg-white/20 transition-all duration-300"
+              >
+                <div className="w-12 h-12 bg-gradient-to-br from-yellow-400 to-orange-500 rounded-xl flex items-center justify-center mb-3">
+                  <Star className="h-6 w-6 text-white" />
+                </div>
+                <h4 className="text-lg font-bold text-white mb-2">24/7 Support</h4>
+                <p className="text-white/70 text-sm">Round-the-clock customer assistance</p>
+              </motion.div>
             </div>
 
             {/* Floating Elements */}
             <motion.div
-              animate={{ y: [-10, 10, -10] }}
+              animate={{ y: [-10, 10, -10], rotate: [0, 5, 0] }}
               transition={{ repeat: Infinity, duration: 3 }}
-              className="absolute -top-4 -right-4 w-16 h-16 bg-gradient-to-br from-pink-400 to-red-500 rounded-full opacity-80 blur-sm"
+              className="absolute -top-4 -right-4 w-16 h-16 bg-gradient-to-br from-pink-400 to-red-500 rounded-full opacity-60 blur-xl"
             ></motion.div>
             <motion.div
-              animate={{ y: [10, -10, 10] }}
+              animate={{ y: [10, -10, 10], rotate: [0, -5, 0] }}
               transition={{ repeat: Infinity, duration: 4 }}
-              className="absolute -bottom-6 -left-6 w-12 h-12 bg-gradient-to-br from-cyan-400 to-blue-500 rounded-full opacity-60 blur-sm"
+              className="absolute -bottom-6 -left-6 w-20 h-20 bg-gradient-to-br from-cyan-400 to-blue-500 rounded-full opacity-50 blur-xl"
             ></motion.div>
           </motion.div>
         </div>
@@ -847,7 +948,7 @@ function CustomerTrustAndTestimonials() {
             <span className="text-sm font-semibold text-slate-700">Trusted by Thousands</span>
           </div>
           <h2 className="text-4xl md:text-6xl font-bold mb-6 leading-tight text-slate-900">
-            Why 50,000+ Customers
+            Why 5,000+ Customers
             <span className="block bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 bg-clip-text text-transparent">
               Trust RAPSAPP
             </span>

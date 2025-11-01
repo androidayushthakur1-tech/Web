@@ -26,7 +26,6 @@ interface OrderEmailData {
   payment: {
     method: string;
     subtotal: number;
-    tax: number;
     total: number;
   };
 }
@@ -118,7 +117,6 @@ Phone: ${orderData.address.phone}
 PAYMENT SUMMARY:
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Subtotal:      ₹${orderData.payment.subtotal.toFixed(2)}
-Tax (18%):     ₹${orderData.payment.tax.toFixed(2)}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 TOTAL:         ₹${orderData.payment.total.toFixed(2)}
 Payment Method: ${orderData.payment.method.toUpperCase()}
@@ -236,7 +234,6 @@ Contact: ${orderData.address.phone}
 PAYMENT DETAILS:
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Subtotal:      ₹${orderData.payment.subtotal.toFixed(2)}
-Tax (18%):     ₹${orderData.payment.tax.toFixed(2)}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 TOTAL AMOUNT:  ₹${orderData.payment.total.toFixed(2)}
 Payment Method: ${orderData.payment.method.toUpperCase()}

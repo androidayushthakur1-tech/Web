@@ -21,7 +21,6 @@ import { useCart, type CartItem } from '../contexts/CartContext';
 interface CartTotals {
   subtotal: number;
   savings: number;
-  tax: number;
   total: number;
 }
 
@@ -65,16 +64,14 @@ export default function CartPage() {
     const savings = items.reduce((sum: number, item: CartItem) => 
       sum + ((item.originalPrice || item.price) - item.price) * item.quantity, 0);
 
-    const tax = Math.round(subtotal * 0.18); // 18% GST
     return {
       subtotal,
       savings,
-      tax,
-      total: subtotal + tax
+      total: subtotal
     };
   };
 
-  const { subtotal, savings, tax, total } = calculateTotals(cartItems);
+  const { subtotal, savings, total } = calculateTotals(cartItems);
 
   const calculateItemTotal = (item: CartItem): number => {
     let itemTotal = item.price * item.quantity;
@@ -352,11 +349,6 @@ export default function CartPage() {
                       <span className="font-medium text-green-600">-₹{savings}</span>
                     </div>
                   )}
-
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-600">GST (18%)</span>
-                    <span className="font-medium text-gray-900">₹{tax}</span>
-                  </div>
 
                   <div className="border-t border-gray-200 pt-4 mt-4">
                     <div className="flex justify-between">

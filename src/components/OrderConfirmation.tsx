@@ -7,7 +7,7 @@ import type { FormData } from '../pages/CheckoutPage';
 interface OrderConfirmationProps {
   formData: FormData;
   cartItems: CartItem[];
-  calculateTotals: () => { subtotal: number; tax: number; total: number };
+  calculateTotals: () => { subtotal: number; total: number };
 }
 
 export function OrderConfirmation({ formData, cartItems, calculateTotals }: OrderConfirmationProps) {
@@ -68,16 +68,12 @@ export function OrderConfirmation({ formData, cartItems, calculateTotals }: Orde
           <div className="border-t border-gray-200 mt-6 pt-4">
             <div className="space-y-2">
               {(() => {
-                const { subtotal, tax, total } = calculateTotals();
+                const { subtotal, total } = calculateTotals();
                 return (
                   <>
                     <div className="flex justify-between text-gray-600">
                       <span>Subtotal</span>
                       <span>₹{subtotal.toLocaleString()}</span>
-                    </div>
-                    <div className="flex justify-between text-gray-600">
-                      <span>GST (18%)</span>
-                      <span>₹{tax.toLocaleString()}</span>
                     </div>
                     <div className="flex justify-between text-lg font-bold border-t border-gray-200 pt-2">
                       <span>Total Amount</span>

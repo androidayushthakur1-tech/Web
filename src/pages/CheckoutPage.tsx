@@ -97,7 +97,6 @@ interface OrderData {
     method: PaymentMethod;
     status: 'pending' | 'completed';
     subtotal: number;
-    tax: number;
     total: number;
   };
   status: 'placed' | 'cancelled' | 'completed';
@@ -153,9 +152,8 @@ const calculateTotals = (cartItems: CartItem[]) => {
     return sum + itemTotal;
   }, 0);
   
-  const tax = Math.round(subtotal * 0.18);
-  const total = subtotal + tax;
-  return { subtotal, tax, total };
+  const total = subtotal;
+  return { subtotal, total };
 };
 
 // Main component
@@ -230,7 +228,6 @@ function CheckoutPage() {
   // Calculate order totals
   const totalsData = calculateTotals(cart.cartItems);
   let subtotal = totalsData.subtotal;
-  let tax = totalsData.tax;
   let discount = 0;
   
   // Apply promo code discount
@@ -246,7 +243,7 @@ function CheckoutPage() {
     discount = Math.min(discount, subtotal);
   }
   
-  const total = subtotal - discount + tax;
+  const total = subtotal - discount;
 
   // Fetch user details from Firestore on component mount
   useEffect(() => {
@@ -521,7 +518,6 @@ function CheckoutPage() {
           method: 'phonepe',
           status: 'pending', // Will be updated after payment verification
           subtotal,
-          tax,
           total,
         },
         status: 'pending', // Will be updated to 'placed' after payment success
@@ -582,7 +578,6 @@ function CheckoutPage() {
               method: 'phonepe',
               status: 'pending',
               subtotal,
-              tax,
               total,
             },
             status: 'pending',
@@ -689,7 +684,6 @@ function CheckoutPage() {
           method: formData.paymentMethod,
           status: 'completed',
           subtotal,
-          tax,
           total,
         },
         status: 'placed',
@@ -743,7 +737,6 @@ function CheckoutPage() {
           payment: {
             method: formData.paymentMethod,
             subtotal,
-            tax,
             total,
           },
         });
@@ -1399,11 +1392,6 @@ function CheckoutPage() {
                     <span>-₹{discount.toLocaleString()}</span>
                   </div>
                 )}
-                
-                <div className="flex justify-between text-sm text-gray-600">
-                  <span>GST (18%)</span>
-                  <span>₹{tax.toLocaleString()}</span>
-                </div>
                 
                 <div className="flex justify-between text-lg font-bold text-gray-900 pt-3 border-t-2 border-gray-300">
                   <span>Total</span>

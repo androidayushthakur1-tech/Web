@@ -1,10 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Menu, X, Phone, Search, MapPin, User, ShoppingBag, LogOut, ChevronDown, UserCircle, Settings, Heart } from 'lucide-react';
+import { Menu, X, Phone, Search, MapPin, User, ShoppingBag, LogOut, ChevronDown, UserCircle, Settings, Heart, MessageCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { getServiceSuggestions } from '../data/servicesData';
 import { useAuth } from '../contexts/AuthContext';
 import { useCart } from '../contexts/CartContext';
+import { useServices } from '../hooks/useFirestoreServices';
 import logo from '../assets/images/logo.png';
 
   export default function Header() {
@@ -17,6 +17,7 @@ import logo from '../assets/images/logo.png';
   const [locationLoading, setLocationLoading] = useState(true);
   const { user, logout } = useAuth();
   const { cartCount } = useCart();
+  const { services: allServices } = useServices();
   const navigate = useNavigate();
   const location = useLocation();
   const searchRef = useRef<HTMLDivElement>(null);
@@ -99,13 +100,26 @@ import logo from '../assets/images/logo.png';
 
   // Update search suggestions when search term changes
   useEffect(() => {
-    if (searchTerm.trim()) {
-      const suggestions = getServiceSuggestions(searchTerm);
-      setSearchSuggestions(suggestions);
+    if (searchTerm.trim() && allServices.length > 0) {
+      const query = searchTerm.toLowerCase();
+      const activeServices = allServices.filter(service => service.isActive !== false);
+      
+      const matchedServices: typeof allServices = [];
+      
+      // Search in service names and descriptions
+      activeServices.forEach(service => {
+        if (service.name.toLowerCase().includes(query) || 
+            service.description.toLowerCase().includes(query) ||
+            service.category?.toLowerCase().includes(query)) {
+          matchedServices.push(service);
+        }
+      });
+      
+      setSearchSuggestions(matchedServices.slice(0, 8).map(s => s.name));
     } else {
       setSearchSuggestions([]);
     }
-  }, [searchTerm]);
+  }, [searchTerm, allServices]);
 
   const handleSearch = (query?: string) => {
     const searchQuery = query || searchTerm;
@@ -116,13 +130,34 @@ import logo from '../assets/images/logo.png';
     }
   };
 
-  const handleSuggestionClick = (suggestion: string) => {
-    setSearchTerm(suggestion);
-    handleSearch(suggestion);
+  const handleSuggestionClick = (suggestionName: string) => {
+    // Find the service by name and navigate directly to its detail page
+    const service = allServices.find(s => s.name === suggestionName);
+    if (service) {
+      // Close dropdowns first
+      setSearchTerm('');
+      setShowSearchSuggestions(false);
+      setIsMenuOpen(false);
+      // Navigate to service detail page
+      navigate(`/services/${service.id}`);
+    } else {
+      // If service not found, navigate to all services page
+      setSearchTerm('');
+      setShowSearchSuggestions(false);
+      setIsMenuOpen(false);
+      navigate('/services');
+    }
   };
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+      
+      // Check if click is on a search suggestion button - if so, don't close
+      if (target.closest('button[data-suggestion]')) {
+        return;
+      }
+      
       if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
         setShowSearchSuggestions(false);
       }
@@ -131,8 +166,9 @@ import logo from '../assets/images/logo.png';
       }
     };
 
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    // Use 'click' instead of 'mousedown' to allow button clicks to fire first
+    document.addEventListener('click', handleClickOutside);
+    return () => document.removeEventListener('click', handleClickOutside);
   }, []);
 
   return (
@@ -142,11 +178,16 @@ import logo from '../assets/images/logo.png';
         <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8">
           <div className="flex justify-between items-center text-xs md:text-sm">
             <div className="flex items-center space-x-2 md:space-x-4">
-              <div className="flex items-center">
-                <Phone className="h-3 w-3 md:h-4 md:w-4 mr-1 md:mr-2" />
-                <span className="hidden sm:inline">+91 7018401540</span>
-                <span className="sm:hidden">Call Us</span>
-              </div>
+              <a 
+                href="https://wa.me/917018401540?text=Hi%2C%20I%20would%20like%20to%20know%20more%20about%20your%20services" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="flex items-center hover:opacity-80 transition-opacity"
+              >
+                <MessageCircle className="h-3 w-3 md:h-4 md:w-4 mr-1 md:mr-2" />
+                <span className="hidden sm:inline">WhatsApp Us</span>
+                <span className="sm:hidden">Chat</span>
+              </a>
               <div className="flex items-center">
                 <MapPin className="h-3 w-3 md:h-4 md:w-4 mr-1 md:mr-2" />
                 <span className="flex items-center truncate max-w-[120px] sm:max-w-none">
@@ -162,8 +203,50 @@ import logo from '../assets/images/logo.png';
                 </span>
               </div>
             </div>
-            <div className="hidden md:flex items-center space-x-4">
-              <span>Experience doorstep service like never before!</span>
+            
+            {/* Vertical Divider */}
+            <div className="hidden md:block h-6 w-px bg-white/30 mx-4"></div>
+            
+            {/* Marquee News Banner */}
+            <div className="hidden md:block flex-1 overflow-hidden">
+              <div className="relative h-full flex items-center">
+                <style>{`
+                  @keyframes marquee {
+                    0% { transform: translateX(0%); }
+                    100% { transform: translateX(-50%); }
+                  }
+                  .animate-marquee {
+                    animation: marquee 30s linear infinite;
+                  }
+                  .animate-marquee:hover {
+                    animation-play-state: paused;
+                  }
+                `}</style>
+                <div className="flex animate-marquee whitespace-nowrap">
+                  {/* First set of news items */}
+                  <div className="flex items-center">
+                    <span className="bg-red-600 text-white px-2 py-0.5 rounded text-xs font-bold mr-3">NEWS</span>
+                    <span className="text-white text-sm mr-6">🎉 Experience doorstep service like never before!</span>
+                    <span className="bg-white text-red-600 px-2 py-0.5 rounded text-xs font-bold mr-3">OFFER</span>
+                    <span className="text-white text-sm mr-6">💰 Get 20% OFF on your first booking - Use code: FIRST20</span>
+                    <span className="bg-red-600 text-white px-2 py-0.5 rounded text-xs font-bold mr-3">UPDATE</span>
+                    <span className="text-white text-sm mr-6">⚡ Same-day service available in your area!</span>
+                    <span className="bg-white text-red-600 px-2 py-0.5 rounded text-xs font-bold mr-3">NEW</span>
+                    <span className="text-white text-sm mr-6">🌟 5000+ satisfied customers and counting</span>
+                  </div>
+                  {/* Duplicate set for seamless loop */}
+                  <div className="flex items-center">
+                    <span className="bg-red-600 text-white px-2 py-0.5 rounded text-xs font-bold mr-3">NEWS</span>
+                    <span className="text-white text-sm mr-6">🎉 Experience doorstep service like never before!</span>
+                    <span className="bg-white text-red-600 px-2 py-0.5 rounded text-xs font-bold mr-3">OFFER</span>
+                    <span className="text-white text-sm mr-6">💰 Get 20% OFF on your first booking - Use code: FIRST20</span>
+                    <span className="bg-red-600 text-white px-2 py-0.5 rounded text-xs font-bold mr-3">UPDATE</span>
+                    <span className="text-white text-sm mr-6">⚡ Same-day service available in your area!</span>
+                    <span className="bg-white text-red-600 px-3 py-1 rounded-md font-bold text-sm mr-4">NEW</span>
+                    <span className="text-white mr-8">🌟 5000+ satisfied customers and counting</span>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -205,17 +288,46 @@ import logo from '../assets/images/logo.png';
 
               {/* Search Suggestions */}
               {showSearchSuggestions && searchTerm && searchSuggestions.length > 0 && (
-                <div className="absolute top-full left-0 right-0 bg-white border border-gray-200 rounded-lg shadow-lg mt-1 z-50">
-                  {searchSuggestions.map((suggestion, index) => (
-                    <button
-                      key={index}
-                      onClick={() => handleSuggestionClick(suggestion)}
-                      className="w-full text-left px-4 py-2 hover:bg-gray-100 first:rounded-t-lg last:rounded-b-lg"
-                    >
-                      <Search className="h-4 w-4 inline mr-2 text-gray-400" />
-                      {suggestion}
-                    </button>
-                  ))}
+                <div className="absolute top-full left-0 right-0 bg-white border border-gray-200 rounded-lg shadow-xl mt-1 z-50 max-h-96 overflow-y-auto">
+                  {searchSuggestions.map((suggestionName, index) => {
+                    const service = allServices.find(s => s.name === suggestionName);
+                    return service ? (
+                      <button
+                        key={index}
+                        data-suggestion="true"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          handleSuggestionClick(suggestionName);
+                        }}
+                        className="w-full text-left px-4 py-3 hover:bg-primary-50 transition-colors border-b border-gray-100 last:border-b-0 first:rounded-t-lg last:rounded-b-lg flex items-center gap-3"
+                      >
+                        {service.image ? (
+                          <img 
+                            src={service.image} 
+                            alt={service.name}
+                            className="w-12 h-12 object-cover rounded-md"
+                          />
+                        ) : (
+                          <div className="w-12 h-12 bg-primary-100 rounded-md flex items-center justify-center">
+                            <Search className="h-6 w-6 text-primary-600" />
+                          </div>
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium text-gray-900 truncate">{service.name}</div>
+                          <div className="text-sm text-gray-500 flex items-center gap-2">
+                            <span className="truncate">{service.category}</span>
+                            {service.price && (
+                              <>
+                                <span>•</span>
+                                <span className="text-primary-600 font-semibold">₹{service.price}</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+                    ) : null;
+                  })}
                 </div>
               )}
             </div>
@@ -337,45 +449,76 @@ import logo from '../assets/images/logo.png';
           </button>
         </div>
 
-        {/* Mobile Search - Only show on homepage and services page, not in mobile menu */}
-        <div className="md:hidden pb-4">
-          <div className="relative" ref={searchRef}>
-            <input
-              type="text"
-              placeholder="Search for beauty, cleaning, repairs..."
-              value={searchTerm}
-              onChange={(e) => {
-                setSearchTerm(e.target.value);
-                setShowSearchSuggestions(true);
-              }}
-              onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
-              onFocus={() => setShowSearchSuggestions(true)}
-              className="w-full pl-4 pr-12 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all"
-            />
-            <button
-              onClick={() => handleSearch()}
-              className="absolute right-2 top-1/2 transform -translate-y-1/2 bg-gray-800 text-white p-2 rounded-md hover:bg-gray-700"
-            >
-              <Search className="h-4 w-4" />
-            </button>
+        {/* Mobile Search - Hidden when menu is open */}
+        {!isMenuOpen && (
+          <div className="md:hidden pb-4">
+            <div className="relative" ref={searchRef}>
+              <input
+                type="text"
+                placeholder="Search for beauty, cleaning, repairs..."
+                value={searchTerm}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setShowSearchSuggestions(true);
+                }}
+                onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
+                onFocus={() => setShowSearchSuggestions(true)}
+                className="w-full pl-4 pr-12 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all"
+              />
+              <button
+                onClick={() => handleSearch()}
+                className="absolute right-2 top-1/2 transform -translate-y-1/2 bg-gray-800 text-white p-2 rounded-md hover:bg-gray-700"
+              >
+                <Search className="h-4 w-4" />
+              </button>
 
-            {/* Mobile Search Suggestions */}
-            {showSearchSuggestions && searchTerm && searchSuggestions.length > 0 && (
-              <div className="absolute top-full left-0 right-0 bg-white border border-gray-200 rounded-lg shadow-lg mt-1 z-50">
-                {searchSuggestions.map((suggestion, index) => (
-                  <button
-                    key={index}
-                    onClick={() => handleSuggestionClick(suggestion)}
-                    className="w-full text-left px-4 py-2 hover:bg-gray-100 first:rounded-t-lg last:rounded-b-lg"
-                  >
-                    <Search className="h-4 w-4 inline mr-2 text-gray-400" />
-                    {suggestion}
-                  </button>
-                ))}
-              </div>
-            )}
+              {/* Mobile Search Suggestions */}
+              {showSearchSuggestions && searchTerm && searchSuggestions.length > 0 && (
+                <div className="absolute top-full left-0 right-0 bg-white border border-gray-200 rounded-lg shadow-xl mt-1 z-50 max-h-96 overflow-y-auto">
+                  {searchSuggestions.map((suggestionName, index) => {
+                    const service = allServices.find(s => s.name === suggestionName);
+                    return service ? (
+                      <button
+                        key={index}
+                        data-suggestion="true"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          handleSuggestionClick(suggestionName);
+                        }}
+                        className="w-full text-left px-4 py-3 hover:bg-primary-50 transition-colors border-b border-gray-100 last:border-b-0 first:rounded-t-lg last:rounded-b-lg flex items-center gap-3"
+                      >
+                        {service.image ? (
+                          <img 
+                            src={service.image} 
+                            alt={service.name}
+                            className="w-12 h-12 object-cover rounded-md"
+                          />
+                        ) : (
+                          <div className="w-12 h-12 bg-primary-100 rounded-md flex items-center justify-center">
+                            <Search className="h-6 w-6 text-primary-600" />
+                          </div>
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium text-gray-900 truncate">{service.name}</div>
+                          <div className="text-sm text-gray-500 flex items-center gap-2">
+                            <span className="truncate">{service.category}</span>
+                            {service.price && (
+                              <>
+                                <span>•</span>
+                                <span className="text-primary-600 font-semibold">₹{service.price}</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+                    ) : null;
+                  })}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Mobile Navigation Menu */}

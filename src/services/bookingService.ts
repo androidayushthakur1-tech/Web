@@ -11,7 +11,7 @@ import {
   orderBy,
   limit
 } from 'firebase/firestore';
-import { UserBooking } from '../types/user';
+import type { UserBooking } from '../types/user';
 
 const BOOKINGS_COLLECTION = 'bookings';
 

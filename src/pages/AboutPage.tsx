@@ -12,12 +12,16 @@ import {
   ArrowRight,
   MapPin,
   Phone,
-  Mail
+  Mail,
+  Linkedin
 } from 'lucide-react';
 import ceoImage from '../assets/images/ceo.jpeg';
 import ctoImage from '../assets/images/cto.jpeg';
+import AnimatedCounter from '../components/AnimatedCounter';
+import { useCategories } from '../hooks/useFirestoreServices';
 
 export default function AboutPage() {
+  const { categories, loading: categoriesLoading } = useCategories();
   const fadeInUp = {
     initial: { opacity: 0, y: 60 },
     animate: { opacity: 1, y: 0 },
@@ -86,7 +90,7 @@ export default function AboutPage() {
                   </p>
                   <p className="text-sm md:text-base lg:text-lg text-gray-600 leading-relaxed">
                     What started as a small team with big dreams has now grown into the most trusted home 
-                    services platform in Bilaspur, Himachal Pradesh and surrounding areas. We've served over 50,000 happy 
+                    services platform in Bilaspur, Himachal Pradesh and surrounding areas. We've served over 5,000 happy 
                     customers and work with 1000+ verified professionals who share our commitment to excellence.
                   </p>
                   <div className="flex flex-wrap gap-2 md:gap-4 pt-2 md:pt-4">
@@ -137,7 +141,7 @@ export default function AboutPage() {
                     </div>
                     <div>
                       <p className="text-xs md:text-sm text-gray-500">Our Team</p>
-                      <p className="text-sm md:text-lg font-bold text-gray-900">50+ Experts</p>
+                      <p className="text-sm md:text-lg font-bold text-gray-900">10+ Experts</p>
                     </div>
                   </div>
                 </div>
@@ -337,12 +341,20 @@ export default function AboutPage() {
                 A physicist turned entrepreneur, Dr. Prem Pankaj blends scientific insight with visionary leadership. At RapsApp, he leads with purpose—to simplify lives through smart, reliable, and technology-driven doorstep services.
               </p>
               <div className="flex justify-center space-x-3">
-                <div className="w-8 h-8 bg-primary-100 rounded-full flex items-center justify-center text-primary-600 hover:bg-primary-200 transition-colors cursor-pointer">
-                  <Globe className="h-4 w-4" />
-                </div>
-                <div className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center text-gray-600 hover:bg-gray-200 transition-colors cursor-pointer">
+                <a 
+                  href="https://www.linkedin.com/in/dr-prem-pankaj-43408815b/" 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center text-blue-600 hover:bg-blue-200 transition-colors cursor-pointer"
+                >
+                  <Linkedin className="h-4 w-4" />
+                </a>
+                <a 
+                  href="mailto:rapsappservice@gmail.com"
+                  className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center text-gray-600 hover:bg-gray-200 transition-colors cursor-pointer"
+                >
                   <Mail className="h-4 w-4" />
-                </div>
+                </a>
               </div>
             </motion.div>
 
@@ -370,12 +382,20 @@ export default function AboutPage() {
                 Innovator at heart and researcher by pursuit, Ayush bridges science and technology to build secure, intelligent, and human-centered solutions. At RapsApp, he leads with a vision to simplify everyday services through innovation, trust, and digital excellence.
               </p>
               <div className="flex justify-center space-x-3">
-                <div className="w-8 h-8 bg-primary-100 rounded-full flex items-center justify-center text-primary-600 hover:bg-primary-200 transition-colors cursor-pointer">
-                  <Globe className="h-4 w-4" />
-                </div>
-                <div className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center text-gray-600 hover:bg-gray-200 transition-colors cursor-pointer">
+                <a 
+                  href="https://www.linkedin.com/in/ayush83461/" 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center text-blue-600 hover:bg-blue-200 transition-colors cursor-pointer"
+                >
+                  <Linkedin className="h-4 w-4" />
+                </a>
+                <a 
+                  href="mailto:rapsappservice@gmail.com"
+                  className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center text-gray-600 hover:bg-gray-200 transition-colors cursor-pointer"
+                >
                   <Mail className="h-4 w-4" />
-                </div>
+                </a>
               </div>
             </motion.div>
             </div>
@@ -412,7 +432,7 @@ export default function AboutPage() {
               transition={{ duration: 0.6, delay: 0.1 }}
             >
               <div className="text-5xl md:text-6xl font-bold mb-3 bg-gradient-to-r from-white to-primary-200 bg-clip-text text-transparent">
-                50,000+
+                <AnimatedCounter value="5000+" duration={2000} />
               </div>
               <div className="text-primary-200 text-lg font-medium">Happy Customers</div>
               <p className="text-primary-300 text-sm mt-2">Served with excellence</p>
@@ -426,7 +446,7 @@ export default function AboutPage() {
               transition={{ duration: 0.6, delay: 0.2 }}
             >
               <div className="text-5xl md:text-6xl font-bold mb-3 bg-gradient-to-r from-white to-primary-200 bg-clip-text text-transparent">
-                1,000+
+                <AnimatedCounter value="1000+" duration={2000} />
               </div>
               <div className="text-primary-200 text-lg font-medium">Verified Professionals</div>
               <p className="text-primary-300 text-sm mt-2">Background checked</p>
@@ -440,7 +460,7 @@ export default function AboutPage() {
               transition={{ duration: 0.6, delay: 0.3 }}
             >
               <div className="text-5xl md:text-6xl font-bold mb-3 bg-gradient-to-r from-white to-primary-200 bg-clip-text text-transparent">
-                15+
+                <AnimatedCounter value={categoriesLoading ? "8+" : `${categories.length}+`} duration={2000} />
               </div>
               <div className="text-primary-200 text-lg font-medium">Service Categories</div>
               <p className="text-primary-300 text-sm mt-2">Comprehensive coverage</p>
@@ -454,7 +474,7 @@ export default function AboutPage() {
               transition={{ duration: 0.6, delay: 0.4 }}
             >
               <div className="text-5xl md:text-6xl font-bold mb-3 bg-gradient-to-r from-white to-primary-200 bg-clip-text text-transparent">
-                99.5%
+                <AnimatedCounter value="99.5%" duration={2000} />
               </div>
               <div className="text-primary-200 text-lg font-medium">Satisfaction Rate</div>
               <p className="text-primary-300 text-sm mt-2">Customer approved</p>
@@ -485,7 +505,7 @@ export default function AboutPage() {
             <div className="text-center">
               <div className="flex items-center justify-center mb-3">
                 <Award className="h-8 w-8 text-yellow-400 mr-2" />
-                <span className="text-2xl font-bold">5+ Years</span>
+                <span className="text-2xl font-bold">1 Year</span>
               </div>
               <p className="text-primary-200">Industry Experience</p>
             </div>
@@ -527,7 +547,7 @@ export default function AboutPage() {
                     <p className="text-gray-600 mb-3">
                       RAPSAPP was founded with the mission to revolutionize home services in Himachal Pradesh
                     </p>
-                    <span className="text-primary-600 font-semibold">2019</span>
+                    <span className="text-primary-600 font-semibold">2024</span>
                   </div>
                 </div>
                 <div className="absolute left-1/2 transform -translate-x-1/2 w-4 h-4 bg-primary-600 rounded-full border-4 border-white shadow-lg"></div>
@@ -549,7 +569,7 @@ export default function AboutPage() {
                     <p className="text-gray-600 mb-3">
                       Launched our digital platform connecting customers with verified service professionals
                     </p>
-                    <span className="text-secondary-600 font-semibold">2020</span>
+                    <span className="text-secondary-600 font-semibold">2024</span>
                   </div>
                 </div>
               </motion.div>
@@ -565,33 +585,13 @@ export default function AboutPage() {
                   <div className="bg-white p-6 rounded-xl shadow-lg">
                     <h3 className="text-xl font-bold text-gray-900 mb-2">Major Expansion</h3>
                     <p className="text-gray-600 mb-3">
-                      Expanded services to 15+ categories and reached 10,000+ satisfied customers
+                      Expanded services to {categoriesLoading ? '8' : categories.length}+ categories and reached 5,000+ satisfied customers
                     </p>
-                    <span className="text-green-600 font-semibold">2021</span>
+                    <span className="text-green-600 font-semibold">2025</span>
                   </div>
                 </div>
                 <div className="absolute left-1/2 transform -translate-x-1/2 w-4 h-4 bg-green-600 rounded-full border-4 border-white shadow-lg"></div>
                 <div className="w-5/12"></div>
-              </motion.div>
-
-              <motion.div 
-                className="relative flex items-center justify-between"
-                initial={{ opacity: 0, x: 50 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.6, delay: 0.6 }}
-              >
-                <div className="w-5/12"></div>
-                <div className="absolute left-1/2 transform -translate-x-1/2 w-4 h-4 bg-primary-600 rounded-full border-4 border-white shadow-lg"></div>
-                <div className="w-5/12 text-left pl-8">
-                  <div className="bg-white p-6 rounded-xl shadow-lg">
-                    <h3 className="text-xl font-bold text-gray-900 mb-2">Innovation & Growth</h3>
-                    <p className="text-gray-600 mb-3">
-                      Introduced AI-powered matching and reached 50,000+ customers milestone
-                    </p>
-                    <span className="text-primary-600 font-semibold">2023-2024</span>
-                  </div>
-                </div>
               </motion.div>
             </div>
           </div>
@@ -612,7 +612,7 @@ export default function AboutPage() {
                 Ready to Experience the <span className="text-primary-200">Difference?</span>
               </h2>
               <p className="text-xl text-primary-100 mb-8 leading-relaxed">
-                Join over 50,000 satisfied customers who trust RAPSAPP for their home service needs. 
+                Join over 5,000 satisfied customers who trust RAPSAPP for their home service needs. 
                 Experience quality, reliability, and convenience like never before.
               </p>
               

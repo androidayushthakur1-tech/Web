@@ -15,7 +15,7 @@ export const createUserProfile = async (uid: string, userData: Partial<UserProfi
       const updatedProfile = {
         ...existingProfile.data(),
         ...userData,
-        lastLogin: new Date().toISOString()
+        updatedAt: new Date().toISOString()
       };
       await setDoc(userRef, updatedProfile, { merge: true });
       return updatedProfile as UserProfile;
@@ -25,15 +25,15 @@ export const createUserProfile = async (uid: string, userData: Partial<UserProfi
     const userProfile: UserProfile = {
       uid,
       email: userData.email || '',
+      fullName: userData.fullName || userData.displayName || 'User',
       displayName: userData.displayName || 'User',
-      createdAt: userData.createdAt || new Date().toISOString(),
-      lastLogin: userData.lastLogin || new Date().toISOString(),
-      isEmailVerified: userData.isEmailVerified || false,
-      bookings: userData.bookings || [],
-      favorites: userData.favorites || [],
       phoneNumber: userData.phoneNumber || '',
-      address: userData.address || '',
+      isEmailVerified: userData.isEmailVerified || false,
       profileImage: userData.profileImage || '',
+      createdAt: userData.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      role: userData.role || 'user',
+      addresses: userData.addresses || [],
     };
 
     await setDoc(userRef, userProfile);
@@ -64,7 +64,7 @@ export const getUserProfile = async (uid: string) => {
 export const updateUserProfile = async (uid: string, updates: Partial<UserProfile>) => {
   try {
     const userRef = doc(db, 'users', uid);
-    await updateDoc(userRef, { ...updates, lastLogin: new Date().toISOString() });
+    await updateDoc(userRef, { ...updates, updatedAt: new Date().toISOString() });
   } catch (error) {
     console.error('Error updating user profile:', error);
     throw error;

@@ -99,11 +99,6 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
       return;
     }
 
-    if (comment.length < 10) {
-      setError('Review must be at least 10 characters');
-      return;
-    }
-
     try {
       setUploading(true);
       setError(null);
@@ -194,7 +189,7 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
       {/* Comment */}
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-2">
-          Your Review *
+          Your Review (Optional)
         </label>
         <textarea
           value={comment}
@@ -202,8 +197,6 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
           placeholder="Share your experience with this service..."
           className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
           rows={5}
-          required
-          minLength={10}
           maxLength={1000}
         />
         <p className="mt-1 text-xs text-gray-500">{comment.length}/1000 characters</p>

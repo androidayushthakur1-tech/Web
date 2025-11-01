@@ -10,7 +10,7 @@ import {
   deleteDoc,
   updateDoc
 } from 'firebase/firestore';
-import { SavedCartItem } from '../types/user';
+import type { SavedCartItem } from '../types/user';
 
 const CART_ITEMS_COLLECTION = 'cartItems';
 

@@ -78,3 +78,15 @@ export interface UserSettings {
   newsletter: boolean;
   smsAlerts: boolean;
 }
+
+export interface SavedCartItem {
+  id: string;
+  userId?: string;
+  serviceId: string;
+  serviceName: string;
+  serviceImage?: string;
+  price: number;
+  quantity?: number;
+  category?: string;
+  savedAt: string;
+}

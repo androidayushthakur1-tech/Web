@@ -1,16 +1,4 @@
-import React from 'react';
-import { Calendar, Clock, Users, AlertCircle } from 'lucide-react';
-import { motion } from 'framer-motion';
-
-interface BookingFormProps {
-  onQuantityChange: (quantity: number) => void;
-  onDateChange: (date: string) => void;
-  onTimeChange: (time: string) => void;
-  quantity: number;
-  selectedDate: string;
-  selectedTime: string;
-  error?: string;
-}
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { motion } from 'framer-motion';

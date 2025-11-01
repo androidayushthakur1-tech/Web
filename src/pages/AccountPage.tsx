@@ -61,7 +61,6 @@ export default function AccountPage() {
 
   const fetchUserProfile = async () => {
     if (!user) {
-      console.log('No user found in AuthContext');
       setLoading(false);
       return;
     }
@@ -81,13 +80,9 @@ export default function AccountPage() {
       const userRef = doc(db, 'users', user.uid);
       
       // Attempt to fetch the user document
-      console.log('Fetching user profile for:', user.uid);
       const userDoc = await getDoc(userRef);
       
-      console.log('User doc exists:', userDoc.exists());
-      
       if (!userDoc.exists()) {
-        console.log('User document does not exist, creating new profile');
         // Initialize user profile if it doesn't exist
         const newProfile: UserProfile = {
           uid: user.uid,
@@ -110,7 +105,6 @@ export default function AccountPage() {
         
         try {
           await setDoc(userRef, newProfile);
-          console.log('Successfully created new user profile');
           setUserProfile(newProfile);
           setEditForm({
             fullName: newProfile.fullName,
@@ -122,9 +116,7 @@ export default function AccountPage() {
           throw new Error('Failed to create user profile');
         }
       } else {
-        console.log('User document exists, fetching data');
         const profileData = userDoc.data() as UserProfile;
-        console.log('Fetched profile data:', profileData);
         
         // Validate required fields
         if (!profileData.uid || !profileData.email || !profileData.fullName) {
@@ -134,7 +126,6 @@ export default function AccountPage() {
 
         // Sync emailVerified status from Firebase Auth to Firestore
         if (profileData.isEmailVerified !== user.emailVerified) {
-          console.log('Email verification status mismatch - syncing from Firebase Auth');
           profileData.isEmailVerified = user.emailVerified;
           
           // Update Firestore with the correct email verification status
@@ -143,7 +134,6 @@ export default function AccountPage() {
               isEmailVerified: user.emailVerified,
               updatedAt: new Date().toISOString()
             }, { merge: true });
-            console.log('Successfully synced email verification status to Firestore');
           } catch (syncErr) {
             console.error('Error syncing email verification status:', syncErr);
             // Don't throw - we can still use the corrected data from auth
@@ -185,7 +175,6 @@ export default function AccountPage() {
     try {
       setOrdersLoading(true);
       setError(null);
-      console.log('Fetching orders for user:', user.uid);
       
       // Check if database is initialized
       if (!db) {
@@ -209,11 +198,9 @@ export default function AccountPage() {
           ...doc.data()
         }));
         
-        console.log('Fetched orders with orderBy:', fetchedOrders);
         setOrders(fetchedOrders);
       } catch (indexError: any) {
         // If index error, try without orderBy
-        console.log('OrderBy failed, trying without orderBy:', indexError.message);
         
         const q = query(
           ordersRef,
@@ -233,7 +220,6 @@ export default function AccountPage() {
           return dateB - dateA;
         });
         
-        console.log('Fetched orders without orderBy:', fetchedOrders);
         setOrders(fetchedOrders);
       }
     } catch (err: any) {
@@ -277,41 +263,49 @@ export default function AccountPage() {
 
   // Check for email verification status updates
   useEffect(() => {
+    // ONLY check if email is NOT verified - stop checking once verified!
+    if (!user || user.emailVerified || !userProfile || userProfile.isEmailVerified) {
+      return; // Skip if already verified
+    }
+
+    let isChecking = false; // Prevent multiple simultaneous checks
+
     const checkEmailVerification = async () => {
-      if (!user) return;
+      if (isChecking) return; // Prevent concurrent checks
+      isChecking = true;
 
       try {
         // Reload the user to get the latest emailVerified status from Firebase Auth
         await reload(user);
         
         // If email was just verified, refresh the profile to show the updated status
-        if (user.emailVerified && userProfile && !userProfile.isEmailVerified) {
+        if (user.emailVerified && !userProfile.isEmailVerified) {
           console.log('Email verification detected - refreshing profile');
-          fetchUserProfile();
+          await fetchUserProfile();
         }
       } catch (error) {
         console.error('Error checking email verification:', error);
+      } finally {
+        isChecking = false;
       }
     };
 
-    // Check immediately on mount
-    checkEmailVerification();
-
-    // Also check when the window regains focus (user comes back from verifying email)
+    // Only check when the window regains focus (user comes back from verifying email)
     const handleFocus = () => {
       checkEmailVerification();
     };
 
     window.addEventListener('focus', handleFocus);
     
-    // Set up an interval to check periodically (every 5 seconds)
-    const intervalId = setInterval(checkEmailVerification, 5000);
+    // Set up a LONGER interval to check periodically (every 30 seconds instead of 5)
+    // This dramatically reduces Firebase API calls
+    const intervalId = setInterval(checkEmailVerification, 30000);
 
     return () => {
       window.removeEventListener('focus', handleFocus);
       clearInterval(intervalId);
     };
-  }, [user, userProfile]);
+  }, [user, userProfile?.isEmailVerified]); // Only depend on verification status
 
   // Fetch orders on mount and when user changes
   useEffect(() => {
@@ -1233,14 +1227,14 @@ export default function AccountPage() {
                       <div className="space-y-6">
                         <div className="flex items-center">
                           <User className="h-5 w-5 text-gray-400 mr-3" />
-                          <div>
+                          <div className="flex-1">
                             <div className="text-sm text-gray-500">Full Name</div>
-                            <div className="text-gray-900">{userProfile?.fullName}</div>
+                            <div className="text-gray-900 font-medium">{userProfile?.fullName || 'Not provided'}</div>
                           </div>
                         </div>
                         <div className="flex items-center">
                           <Mail className="h-5 w-5 text-gray-400 mr-3" />
-                          <div>
+                          <div className="flex-1">
                             <div className="text-sm text-gray-500">Email</div>
                             <div className="flex items-center">
                               <span className="text-gray-900">{userProfile?.email}</span>
@@ -1263,9 +1257,9 @@ export default function AccountPage() {
                         </div>
                         <div className="flex items-center">
                           <Phone className="h-5 w-5 text-gray-400 mr-3" />
-                          <div>
+                          <div className="flex-1">
                             <div className="text-sm text-gray-500">Phone Number</div>
-                            <div className="text-gray-900">
+                            <div className="text-gray-900 font-medium">
                               {userProfile?.phoneNumber || 'Not provided'}
                             </div>
                           </div>

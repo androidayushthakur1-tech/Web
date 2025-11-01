@@ -10,7 +10,8 @@ import {
   AlertCircle,
   ExternalLink,
   Smartphone,
-  Shield
+  Shield,
+  MessageCircle
 } from 'lucide-react';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../config/firebase';
@@ -602,6 +603,28 @@ ${formData.message}
                       </p>
                       <span className="inline-block bg-green-100 text-green-700 text-xs px-2 py-1 rounded-full mt-1 md:mt-2">
                         Available 24/7
+                      </span>
+                    </div>
+                  </motion.div>
+                  
+                  <motion.div 
+                    className="flex items-start space-x-3 md:space-x-4 p-3 md:p-4 rounded-xl hover:bg-emerald-50 transition-colors group cursor-pointer"
+                    whileHover={{ scale: 1.02 }}
+                    onClick={() => {
+                      const message = encodeURIComponent("Hello RAPSAPP! I would like to inquire about your services.");
+                      window.open(`https://wa.me/917018401540?text=${message}`, '_blank');
+                    }}
+                  >
+                    <div className="bg-gradient-to-br from-emerald-500 to-emerald-600 p-2 md:p-3 rounded-xl group-hover:scale-110 transition-transform">
+                      <MessageCircle className="h-5 w-5 md:h-6 md:w-6 text-white" />
+                    </div>
+                    <div>
+                      <h3 className="font-semibold text-gray-900 mb-1 md:mb-2 text-sm md:text-base">WhatsApp Support</h3>
+                      <p className="text-gray-600 leading-relaxed text-sm md:text-base">
+                        <span className="hover:text-emerald-600 transition-colors">+91 7018401540</span>
+                      </p>
+                      <span className="inline-block bg-emerald-100 text-emerald-700 text-xs px-2 py-1 rounded-full mt-1 md:mt-2">
+                        Instant Chat Support
                       </span>
                     </div>
                   </motion.div>

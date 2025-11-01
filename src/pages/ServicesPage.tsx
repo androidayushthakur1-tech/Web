@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { Search, Star, Clock, MapPin, ArrowRight, Filter, Grid, List } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -18,15 +18,23 @@ export default function ServicesPage() {
     rating: false,
     quick: false
   });
+  
+  // Infinite scroll state
+  const [displayedCount, setDisplayedCount] = useState(10);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const observerTarget = useRef<HTMLDivElement>(null);
 
   const { services: allServices, loading: servicesLoading } = useServices();
   const { categories: firestoreCategories, loading: categoriesLoading } = useCategories();
   const loading = servicesLoading || categoriesLoading;
 
-  // Calculate category counts dynamically
+  // Calculate category counts dynamically (only count active services)
   const getCategoryCount = (categoryId: string) => {
-    if (categoryId === 'all') return allServices.length;
-    return allServices.filter(service => {
+    const activeServices = allServices.filter(service => service.isActive !== false);
+    
+    if (categoryId === 'all') return activeServices.length;
+    
+    return activeServices.filter(service => {
       // Match by categoryId (preferred) or by category name as fallback
       const matchesByCategoryId = service.categoryId === categoryId;
       const matchesByCategoryName = service.category === categoryId;
@@ -49,19 +57,6 @@ export default function ServicesPage() {
       count: getCategoryCount(cat.id)
     }))
   ];
-
-  // Debug log to check category count
-  useEffect(() => {
-    if (!categoriesLoading && !servicesLoading) {
-      console.log('📊 Total categories from Firestore:', firestoreCategories.length);
-      console.log('📋 Categories:', firestoreCategories.map(c => `${c.name} (${c.id})`).join(', '));
-      console.log('📦 Sample services:', allServices.slice(0, 3).map(s => ({
-        name: s.name,
-        category: s.category,
-        categoryId: s.categoryId
-      })));
-    }
-  }, [firestoreCategories, categoriesLoading, allServices, servicesLoading]);
 
   // Handle URL parameters
   useEffect(() => {
@@ -122,6 +117,49 @@ export default function ServicesPage() {
     }
   });
 
+  // Reset displayed count when filters change
+  useEffect(() => {
+    setDisplayedCount(10);
+  }, [searchTerm, selectedCategory, sortBy, priceRange, quickFilters]);
+
+  // Get services to display (limited by displayedCount)
+  const displayedServices = filteredServices.slice(0, displayedCount);
+  const hasMore = displayedCount < filteredServices.length;
+
+  // Infinite scroll observer
+  const loadMoreServices = useCallback(() => {
+    if (isLoadingMore || !hasMore) return;
+    
+    setIsLoadingMore(true);
+    // Simulate loading delay
+    setTimeout(() => {
+      setDisplayedCount(prev => Math.min(prev + 10, filteredServices.length));
+      setIsLoadingMore(false);
+    }, 500);
+  }, [isLoadingMore, hasMore, filteredServices.length]);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && hasMore && !isLoadingMore) {
+          loadMoreServices();
+        }
+      },
+      { threshold: 0.1 }
+    );
+
+    const currentTarget = observerTarget.current;
+    if (currentTarget) {
+      observer.observe(currentTarget);
+    }
+
+    return () => {
+      if (currentTarget) {
+        observer.unobserve(currentTarget);
+      }
+    };
+  }, [hasMore, isLoadingMore, loadMoreServices]);
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
@@ -149,7 +187,7 @@ export default function ServicesPage() {
             <div className="flex flex-wrap justify-center items-center gap-8 text-sm">
               <div className="flex items-center space-x-2">
                 <div className="w-3 h-3 bg-green-400 rounded-full animate-pulse"></div>
-                <span>500+ Services</span>
+                <span>{allServices.filter(s => s.isActive !== false).length}+ Services</span>
               </div>
               <div className="flex items-center space-x-2">
                 <div className="w-3 h-3 bg-blue-400 rounded-full animate-pulse"></div>
@@ -336,31 +374,31 @@ export default function ServicesPage() {
 
           {/* Right Side - Services Grid */}
           <div className="flex-1 lg:pl-8">
-            {/* Search Bar */}
-            <motion.div 
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="mb-4 md:mb-6"
-            >
-              <div className="relative">
-                <Search className="absolute left-3 md:left-4 top-1/2 transform -translate-y-1/2 text-gray-400 h-5 w-5 md:h-6 md:w-6" />
-                <input
-                  type="text"
-                  placeholder="Search services..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full pl-10 md:pl-12 pr-3 md:pr-4 py-3 md:py-4 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500 shadow-sm text-sm md:text-lg"
-                />
-              </div>
-            </motion.div>
-
             {/* Results Header */}
             <div className="flex justify-between items-center mb-4 md:mb-6">
               <div>
                 <h2 className="text-lg md:text-2xl font-bold text-gray-900">Available Services</h2>
                 <p className="text-xs md:text-base text-gray-600 mt-0.5 md:mt-1">
-                  {filteredServices.length} service{filteredServices.length !== 1 ? 's' : ''} found
-                  {selectedCategory !== 'all' && ` in ${categoriesWithCounts.find(c => c.id === selectedCategory)?.name}`}
+                  {(() => {
+                    const categoryName = selectedCategory !== 'all' 
+                      ? categoriesWithCounts.find(c => c.id === selectedCategory)?.name 
+                      : '';
+                    
+                    if (loading || servicesLoading) {
+                      return 'Loading services...';
+                    }
+                    
+                    if (filteredServices.length === 0) {
+                      return 'No services found';
+                    }
+                    
+                    // Just show "Services loaded" or category name
+                    if (categoryName) {
+                      return `${categoryName} services`;
+                    }
+                    
+                    return 'Services loaded';
+                  })()}
                 </p>
               </div>
               <div className="flex items-center space-x-1 md:space-x-2">
@@ -389,91 +427,121 @@ export default function ServicesPage() {
                 : "space-y-3 md:space-y-4"
               }
             >
-              {filteredServices.map((service, index) => (
+              {displayedServices.map((service, index) => (
                 <motion.div
                   key={service.id}
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: index * 0.1 }}
-                  className={`bg-white rounded-xl md:rounded-2xl shadow-sm hover:shadow-xl transition-all duration-300 overflow-hidden group ${
+                  transition={{ delay: Math.min(index * 0.05, 0.5) }}
+                  className={`bg-white rounded-xl shadow-sm hover:shadow-xl border border-gray-200 transition-all duration-300 hover:-translate-y-1 overflow-hidden group ${
                     viewMode === 'list' ? 'flex' : ''
                   }`}
                 >
-                  <div className={viewMode === 'list' ? 'w-32 md:w-48 flex-shrink-0' : ''}>
-                    <div className="relative">
+                  <div className={viewMode === 'list' ? 'w-32 md:w-40 flex-shrink-0' : ''}>
+                    <div className="relative bg-gray-50 overflow-hidden">
                       <img
                         src={service.image}
                         alt={service.name}
-                        className={`object-cover group-hover:scale-105 transition-transform duration-300 ${
-                          viewMode === 'list' ? 'w-full h-32 md:h-40' : 'w-full h-40 md:h-48'
+                        className={`object-cover group-hover:scale-105 transition-transform duration-500 ${
+                          viewMode === 'list' ? 'w-full h-32 md:h-full' : 'w-full h-44 md:h-48'
                         }`}
                       />
-                      {service.discount && (
-                        <div className="absolute top-2 md:top-3 left-2 md:left-3 bg-red-500 text-white px-1.5 md:px-2 py-0.5 md:py-1 rounded-md md:rounded-lg text-xs md:text-sm font-semibold">
-                          {service.discount}% OFF
+                      
+                      {/* Compact Badges */}
+                      <div className="absolute top-2 left-2 right-2 flex justify-between items-start">
+                        <div className="flex flex-col gap-1.5">
+                          {service.popular && (
+                            <span className="bg-yellow-500 text-white px-2 py-0.5 rounded-md text-xs font-bold shadow-md">
+                              Popular
+                            </span>
+                          )}
+                          {service.discount && (
+                            <span className="bg-red-500 text-white px-2 py-0.5 rounded-md text-xs font-bold shadow-md">
+                              {service.discount}% OFF
+                            </span>
+                          )}
                         </div>
-                      )}
-                      {service.popular && (
-                        <div className="absolute top-2 md:top-3 right-2 md:right-3 bg-yellow-400 text-gray-900 px-1.5 md:px-2 py-0.5 md:py-1 rounded-md md:rounded-lg text-xs md:text-sm font-semibold">
-                          Popular
-                        </div>
-                      )}
+                        {/* Category Chip */}
+                        <span className="bg-white/95 backdrop-blur-sm text-primary-700 text-xs font-semibold px-2 py-0.5 rounded-md shadow-sm">
+                          {service.category}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="p-3 md:p-6 flex-1">
-                    <div className="flex justify-between items-start mb-2 md:mb-3">
-                      <div className="flex-1 min-w-0 pr-2">
-                        <h3 className="text-base md:text-xl font-bold text-gray-900 mb-1 group-hover:text-primary-600 transition-colors line-clamp-1">
-                          {service.name}
-                        </h3>
-                      </div>
+                  <div className="p-4 md:p-5 flex-1 flex flex-col">
+                    {/* Title and Price Row */}
+                    <div className="flex justify-between items-start mb-2">
+                      <h3 className="text-base md:text-lg font-bold text-gray-900 group-hover:text-primary-600 transition-colors leading-tight line-clamp-2 pr-3 flex-1">
+                        {service.name}
+                      </h3>
                       <div className="text-right flex-shrink-0">
-                        <div className="text-lg md:text-2xl font-bold text-primary-600">₹{service.price}</div>
+                        <div className="text-lg md:text-xl font-black text-gray-900">₹{service.price.toLocaleString()}</div>
                         {service.originalPrice && (
-                          <div className="text-gray-400 line-through text-xs md:text-sm">₹{service.originalPrice}</div>
+                          <div className="text-gray-400 line-through text-xs">₹{service.originalPrice.toLocaleString()}</div>
                         )}
                       </div>
                     </div>
 
-                    <p className="text-xs md:text-base text-gray-600 mb-2 md:mb-4 line-clamp-2">{service.description}</p>
+                    {/* Description */}
+                    <p className="text-xs md:text-sm text-gray-600 mb-3 line-clamp-2 leading-relaxed">{service.description}</p>
 
-                    <div className="flex items-center justify-between mb-2 md:mb-4 text-xs md:text-sm text-gray-500">
-                      <div className="flex items-center space-x-2 md:space-x-4">
-                        <div className="flex items-center space-x-1">
-                          <Star className="h-3 w-3 md:h-4 md:w-4 text-yellow-400 fill-current" />
-                          <span className="font-medium text-gray-700">{service.rating}</span>
-                          <span className="hidden sm:inline">({service.reviewCount})</span>
-                        </div>
-                        <div className="flex items-center space-x-1">
-                          <Clock className="h-3 w-3 md:h-4 md:w-4" />
-                          <span>{service.duration}</span>
-                        </div>
+                    {/* Compact Stats Row */}
+                    <div className="flex items-center gap-3 mb-3 text-xs text-gray-600">
+                      <div className="flex items-center gap-1">
+                        <Star className="h-3.5 w-3.5 text-yellow-400 fill-current" />
+                        <span className="font-semibold text-gray-900">{service.rating}</span>
+                        <span className="text-gray-500">({service.reviewCount})</span>
                       </div>
-                      <div className="flex items-center space-x-1 hidden md:flex">
-                        <MapPin className="h-3 w-3 md:h-4 md:w-4" />
-                        <span className="text-xs md:text-sm truncate">{service.location}</span>
+                      <div className="h-3 w-px bg-gray-300"></div>
+                      <div className="flex items-center gap-1">
+                        <Clock className="h-3.5 w-3.5" />
+                        <span>{service.duration}</span>
                       </div>
+                      {service.location && (
+                        <>
+                          <div className="h-3 w-px bg-gray-300 hidden md:block"></div>
+                          <div className="flex items-center gap-1 hidden md:flex">
+                            <MapPin className="h-3.5 w-3.5" />
+                            <span className="truncate max-w-[120px]">{service.location}</span>
+                          </div>
+                        </>
+                      )}
                     </div>
 
-                    <div className="flex space-x-2 md:space-x-3">
-                      <Link
-                        to={`/services/${service.id}`}
-                        className="flex-1 bg-primary-600 text-white py-2 md:py-3 px-3 md:px-4 rounded-lg hover:bg-primary-700 transition-colors font-medium text-center text-sm md:text-base"
-                      >
-                        Book Now
-                      </Link>
-                      <Link
-                        to={`/services/${service.id}`}
-                        className="flex items-center justify-center px-3 md:px-4 py-2 md:py-3 border border-gray-200 rounded-lg hover:border-primary-300 hover:text-primary-600 transition-colors"
-                      >
-                        <ArrowRight className="h-3 w-3 md:h-4 md:w-4" />
-                      </Link>
-                    </div>
+                    {/* Savings Badge */}
+                    {service.originalPrice && service.originalPrice > service.price && (
+                      <div className="mb-3">
+                        <span className="inline-flex items-center text-xs font-bold text-green-600">
+                          Save ₹{(service.originalPrice - service.price).toLocaleString()}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* CTA Button */}
+                    <Link
+                      to={`/services/${service.id}`}
+                      className="w-full bg-primary-600 hover:bg-primary-700 text-white py-2.5 px-4 rounded-lg font-semibold text-center text-sm transition-colors mt-auto flex items-center justify-center gap-1.5"
+                    >
+                      Book Now
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
                   </div>
                 </motion.div>
               ))}
             </motion.div>
+
+            {/* Loading More Indicator */}
+            {hasMore && (
+              <div ref={observerTarget} className="flex justify-center py-8">
+                {isLoadingMore && (
+                  <div className="flex items-center space-x-2 text-primary-600">
+                    <div className="w-5 h-5 border-2 border-primary-600 border-t-transparent rounded-full animate-spin"></div>
+                    <span className="text-sm font-medium">Loading more services...</span>
+                  </div>
+                )}
+              </div>
+            )}
 
             {filteredServices.length === 0 && (
               <motion.div

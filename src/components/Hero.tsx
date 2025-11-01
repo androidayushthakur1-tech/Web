@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { ArrowRight, Play, Star, CheckCircle, Users, Shield, Clock } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import AnimatedCounter from './AnimatedCounter';
 
 export default function Hero() {
   const features = [
@@ -22,10 +23,10 @@ export default function Hero() {
   ];
 
   const stats = [
-    { number: '50,000+', label: 'Happy Customers' },
-    { number: '1000+', label: 'Service Professionals' },
-    { number: '8', label: 'Service Categories' },
-    { number: '24/7', label: 'Customer Support' }
+    { number: '5,000+', label: 'Happy Customers', animate: false },
+    { number: '1000+', label: 'Service Professionals', animate: false },
+    { number: '8', label: 'Service Categories', animate: true },
+    { number: '24/7', label: 'Customer Support', animate: false }
   ];
 
   return (
@@ -187,7 +188,13 @@ export default function Hero() {
               transition={{ duration: 0.6, delay: 0.7 + index * 0.1 }}
               className="text-center text-white"
             >
-              <div className="text-3xl md:text-4xl font-bold mb-2">{stat.number}</div>
+              <div className="text-3xl md:text-4xl font-bold mb-2">
+                {stat.animate ? (
+                  <AnimatedCounter value={stat.number} duration={2000} />
+                ) : (
+                  stat.number
+                )}
+              </div>
               <div className="text-primary-200">{stat.label}</div>
             </motion.div>
           ))}

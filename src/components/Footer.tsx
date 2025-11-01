@@ -34,10 +34,10 @@ export default function Footer() {
   ];
 
   const stats = [
-    { icon: Star, value: '50,000+', label: 'Happy Customers' },
+    { icon: Star, value: '5,000+', label: 'Happy Customers' },
     { icon: Clock, value: '24/7', label: 'Service Available' },
     { icon: Shield, value: '100%', label: 'Service Guarantee' },
-    { icon: Award, value: '5 Years', label: 'Experience' }
+    { icon: Award, value: '1 Year', label: 'Experience' }
   ];
 
   return (
