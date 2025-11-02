@@ -199,32 +199,6 @@ import MobileAccountDialog from './MobileAccountDialog';
 
   return (
     <>
-      {/* Fixed Search Bar (Mobile Only) - Appears when header hides */}
-      <div className={`fixed top-0 left-0 right-0 z-50 md:hidden transition-transform duration-300 ${!showHeader && isScrolled ? 'translate-y-0' : '-translate-y-full'}`}>
-        <div className="bg-white/95 backdrop-blur-md shadow-lg px-4 py-2.5 border-b border-gray-200">
-          <div className="relative">
-            <input
-              type="text"
-              placeholder="Search services..."
-              value={searchTerm}
-              onChange={(e) => {
-                setSearchTerm(e.target.value);
-                setShowSearchSuggestions(true);
-              }}
-              onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
-              onFocus={() => setShowSearchSuggestions(true)}
-              className="w-full pl-4 pr-12 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all text-sm"
-            />
-            <button
-              onClick={() => handleSearch()}
-              className="absolute right-2 top-1/2 transform -translate-y-1/2 bg-primary-600 text-white p-1.5 rounded-md hover:bg-primary-700 transition-colors"
-            >
-              <Search className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      </div>
-
       <header className="bg-white shadow-lg sticky top-0 z-50">
       {/* Top Bar */}
       <div className="bg-primary-600 text-white py-1.5 md:py-2">
@@ -308,26 +282,24 @@ import MobileAccountDialog from './MobileAccountDialog';
       {/* Main Header */}
       <div className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 md:block transition-transform duration-300 ${showHeader ? 'translate-y-0' : '-translate-y-full md:translate-y-0'} md:relative md:transform-none`}>
         <div className="flex justify-between items-center py-4">
-          {/* Logo and Cart (Mobile) */}
-          <div className="flex items-center space-x-3">
-            <Link to="/" className="flex items-center">
-              <img 
-                src={logo} 
-                alt="RAPSAPP Logo" 
-                className="h-10 w-auto"
-              />
-            </Link>
-            
-            {/* Mobile Cart Button */}
-            <Link to="/cart" className="md:hidden relative p-2 text-gray-700 hover:text-primary-600 transition-colors">
-              <ShoppingBag className="h-6 w-6" />
-              {cartCount > 0 && (
-                <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center font-bold">
-                  {cartCount > 9 ? '9+' : cartCount}
-                </span>
-              )}
-            </Link>
-          </div>
+          {/* Logo */}
+          <Link to="/" className="flex items-center">
+            <img 
+              src={logo} 
+              alt="RAPSAPP Logo" 
+              className="h-10 w-auto"
+            />
+          </Link>
+
+          {/* Mobile Cart Button - Extreme Right */}
+          <Link to="/cart" className="md:hidden relative p-2 text-gray-700 hover:text-primary-600 transition-colors">
+            <ShoppingBag className="h-6 w-6" />
+            {cartCount > 0 && (
+              <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center font-bold">
+                {cartCount > 9 ? '9+' : cartCount}
+              </span>
+            )}
+          </Link>
 
           {/* Search Bar */}
           <div className="hidden md:flex flex-1 max-w-lg mx-8 relative" ref={searchRef}>
@@ -719,19 +691,6 @@ import MobileAccountDialog from './MobileAccountDialog';
           </motion.div>
         )}
       </AnimatePresence>
-
-      {/* Floating Cart Button - Mobile Only */}
-      <Link
-        to="/cart"
-        className="md:hidden fixed top-20 right-4 z-40 bg-primary-600 hover:bg-primary-700 text-white p-3 rounded-full shadow-lg hover:shadow-xl transition-all active:scale-95"
-      >
-        <ShoppingBag className="h-6 w-6" />
-        {cartCount > 0 && (
-          <span className="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full w-6 h-6 flex items-center justify-center font-bold">
-            {cartCount > 9 ? '9+' : cartCount}
-          </span>
-        )}
-      </Link>
 
       {/* Mobile Account Dialog */}
       <MobileAccountDialog 

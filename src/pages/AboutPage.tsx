@@ -29,7 +29,7 @@ export default function AboutPage() {
   };
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-white overflow-x-hidden">
       {/* Hero Section */}
       <div className="relative bg-gradient-to-br from-primary-600 via-primary-700 to-secondary-600 text-white py-12 md:py-20 lg:py-24 overflow-hidden">
         <div className="absolute inset-0 bg-black opacity-20"></div>
@@ -404,7 +404,7 @@ export default function AboutPage() {
       </div>
 
       {/* Stats Section */}
-      <div className="py-20 bg-gradient-to-r from-primary-600 via-primary-700 to-secondary-600 text-white relative overflow-hidden">
+      <div className="py-12 md:py-16 lg:py-20 bg-gradient-to-r from-primary-600 via-primary-700 to-secondary-600 text-white relative overflow-hidden">
         <div className="absolute inset-0 bg-black opacity-20"></div>
         <div className="absolute inset-0">
           <div className="absolute top-10 left-10 w-20 h-20 bg-white opacity-10 rounded-full"></div>
@@ -413,101 +413,101 @@ export default function AboutPage() {
         </div>
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <motion.div 
-            className="text-center mb-12"
+            className="text-center mb-8 md:mb-12"
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.6 }}
           >
-            <h2 className="text-4xl md:text-5xl font-bold mb-4">Impact by Numbers</h2>
-            <p className="text-xl text-primary-100">Our journey in transforming home services</p>
+            <h2 className="text-2xl md:text-4xl lg:text-5xl font-bold mb-3 md:mb-4">Impact by Numbers</h2>
+            <p className="text-sm md:text-lg lg:text-xl text-primary-100">Our journey in transforming home services</p>
           </motion.div>
           
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-8">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-6 lg:gap-8">
             <motion.div 
-              className="text-center p-6 bg-white bg-opacity-10 rounded-2xl backdrop-blur-sm"
+              className="text-center p-4 md:p-6 bg-white bg-opacity-10 rounded-xl md:rounded-2xl backdrop-blur-sm"
               initial={{ opacity: 0, scale: 0.8 }}
               whileInView={{ opacity: 1, scale: 1 }}
               viewport={{ once: true }}
               transition={{ duration: 0.6, delay: 0.1 }}
             >
-              <div className="text-5xl md:text-6xl font-bold mb-3 bg-gradient-to-r from-white to-primary-200 bg-clip-text text-transparent">
+              <div className="text-3xl md:text-4xl lg:text-5xl xl:text-6xl font-bold mb-2 md:mb-3 bg-gradient-to-r from-white to-primary-200 bg-clip-text text-transparent">
                 <AnimatedCounter value="5000+" duration={2000} />
               </div>
-              <div className="text-primary-200 text-lg font-medium">Happy Customers</div>
-              <p className="text-primary-300 text-sm mt-2">Served with excellence</p>
+              <div className="text-primary-200 text-xs md:text-base lg:text-lg font-medium">Happy Customers</div>
+              <p className="text-primary-300 text-[10px] md:text-sm mt-1 md:mt-2">Served with excellence</p>
             </motion.div>
             
             <motion.div 
-              className="text-center p-6 bg-white bg-opacity-10 rounded-2xl backdrop-blur-sm"
+              className="text-center p-4 md:p-6 bg-white bg-opacity-10 rounded-xl md:rounded-2xl backdrop-blur-sm"
               initial={{ opacity: 0, scale: 0.8 }}
               whileInView={{ opacity: 1, scale: 1 }}
               viewport={{ once: true }}
               transition={{ duration: 0.6, delay: 0.2 }}
             >
-              <div className="text-5xl md:text-6xl font-bold mb-3 bg-gradient-to-r from-white to-primary-200 bg-clip-text text-transparent">
+              <div className="text-3xl md:text-4xl lg:text-5xl xl:text-6xl font-bold mb-2 md:mb-3 bg-gradient-to-r from-white to-primary-200 bg-clip-text text-transparent">
                 <AnimatedCounter value="1000+" duration={2000} />
               </div>
-              <div className="text-primary-200 text-lg font-medium">Verified Professionals</div>
-              <p className="text-primary-300 text-sm mt-2">Background checked</p>
+              <div className="text-primary-200 text-xs md:text-base lg:text-lg font-medium">Verified Professionals</div>
+              <p className="text-primary-300 text-[10px] md:text-sm mt-1 md:mt-2">Background checked</p>
             </motion.div>
             
             <motion.div 
-              className="text-center p-6 bg-white bg-opacity-10 rounded-2xl backdrop-blur-sm"
+              className="text-center p-4 md:p-6 bg-white bg-opacity-10 rounded-xl md:rounded-2xl backdrop-blur-sm"
               initial={{ opacity: 0, scale: 0.8 }}
               whileInView={{ opacity: 1, scale: 1 }}
               viewport={{ once: true }}
               transition={{ duration: 0.6, delay: 0.3 }}
             >
-              <div className="text-5xl md:text-6xl font-bold mb-3 bg-gradient-to-r from-white to-primary-200 bg-clip-text text-transparent">
+              <div className="text-3xl md:text-4xl lg:text-5xl xl:text-6xl font-bold mb-2 md:mb-3 bg-gradient-to-r from-white to-primary-200 bg-clip-text text-transparent">
                 <AnimatedCounter value={categoriesLoading ? "8+" : `${categories.length}+`} duration={2000} />
               </div>
-              <div className="text-primary-200 text-lg font-medium">Service Categories</div>
-              <p className="text-primary-300 text-sm mt-2">Comprehensive coverage</p>
+              <div className="text-primary-200 text-xs md:text-base lg:text-lg font-medium">Service Categories</div>
+              <p className="text-primary-300 text-[10px] md:text-sm mt-1 md:mt-2">Comprehensive coverage</p>
             </motion.div>
             
             <motion.div 
-              className="text-center p-6 bg-white bg-opacity-10 rounded-2xl backdrop-blur-sm"
+              className="text-center p-4 md:p-6 bg-white bg-opacity-10 rounded-xl md:rounded-2xl backdrop-blur-sm"
               initial={{ opacity: 0, scale: 0.8 }}
               whileInView={{ opacity: 1, scale: 1 }}
               viewport={{ once: true }}
               transition={{ duration: 0.6, delay: 0.4 }}
             >
-              <div className="text-5xl md:text-6xl font-bold mb-3 bg-gradient-to-r from-white to-primary-200 bg-clip-text text-transparent">
+              <div className="text-3xl md:text-4xl lg:text-5xl xl:text-6xl font-bold mb-2 md:mb-3 bg-gradient-to-r from-white to-primary-200 bg-clip-text text-transparent">
                 <AnimatedCounter value="99.5%" duration={2000} />
               </div>
-              <div className="text-primary-200 text-lg font-medium">Satisfaction Rate</div>
-              <p className="text-primary-300 text-sm mt-2">Customer approved</p>
+              <div className="text-primary-200 text-xs md:text-base lg:text-lg font-medium">Satisfaction Rate</div>
+              <p className="text-primary-300 text-[10px] md:text-sm mt-1 md:mt-2">Customer approved</p>
             </motion.div>
           </div>
 
           <motion.div 
-            className="mt-12 grid grid-cols-1 md:grid-cols-3 gap-8"
+            className="mt-8 md:mt-12 grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-8"
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.6, delay: 0.5 }}
           >
             <div className="text-center">
-              <div className="flex items-center justify-center mb-3">
-                <CheckCircle className="h-8 w-8 text-green-400 mr-2" />
-                <span className="text-2xl font-bold">24/7</span>
+              <div className="flex items-center justify-center mb-2 md:mb-3">
+                <CheckCircle className="h-6 w-6 md:h-8 md:w-8 text-green-400 mr-2" />
+                <span className="text-xl md:text-2xl font-bold">24/7</span>
               </div>
-              <p className="text-primary-200">Customer Support</p>
+              <p className="text-primary-200 text-sm md:text-base">Customer Support</p>
             </div>
             <div className="text-center">
-              <div className="flex items-center justify-center mb-3">
-                <Shield className="h-8 w-8 text-primary-400 mr-2" />
-                <span className="text-2xl font-bold">100%</span>
+              <div className="flex items-center justify-center mb-2 md:mb-3">
+                <Shield className="h-6 w-6 md:h-8 md:w-8 text-primary-400 mr-2" />
+                <span className="text-xl md:text-2xl font-bold">100%</span>
               </div>
-              <p className="text-primary-200">Service Guarantee</p>
+              <p className="text-primary-200 text-sm md:text-base">Service Guarantee</p>
             </div>
             <div className="text-center">
-              <div className="flex items-center justify-center mb-3">
-                <Award className="h-8 w-8 text-yellow-400 mr-2" />
-                <span className="text-2xl font-bold">1 Year</span>
+              <div className="flex items-center justify-center mb-2 md:mb-3">
+                <Award className="h-6 w-6 md:h-8 md:w-8 text-yellow-400 mr-2" />
+                <span className="text-xl md:text-2xl font-bold">1 Year</span>
               </div>
-              <p className="text-primary-200">Industry Experience</p>
+              <p className="text-primary-200 text-sm md:text-base">Industry Experience</p>
             </div>
           </motion.div>
         </div>
