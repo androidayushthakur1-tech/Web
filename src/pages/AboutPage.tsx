@@ -359,26 +359,26 @@ export default function AboutPage() {
             </motion.div>
 
             <motion.div 
-              className="bg-white p-8 rounded-2xl shadow-xl text-center group hover:shadow-2xl transition-all duration-300"
+              className="bg-white p-5 md:p-6 lg:p-8 rounded-xl md:rounded-2xl shadow-xl text-center group hover:shadow-2xl transition-all duration-300"
               initial={{ opacity: 0, y: 30 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.6, delay: 0.2 }}
             >
-              <div className="relative mb-6">
+              <div className="relative mb-4 md:mb-6">
                 <img
                   src={ctoImage}
                   alt="Ayush Thakur - CTO"
-                  className="w-24 h-24 rounded-full mx-auto mb-4 group-hover:scale-110 transition-transform duration-300"
+                  className="w-20 h-20 md:w-24 md:h-24 rounded-full mx-auto mb-3 md:mb-4 group-hover:scale-110 transition-transform duration-300"
                 />
-                <div className="absolute -bottom-2 left-1/2 transform -translate-x-1/2">
-                  <div className="bg-secondary-600 text-white px-3 py-1 rounded-full text-xs font-medium">
+                <div className="absolute -bottom-1 md:-bottom-2 left-1/2 transform -translate-x-1/2">
+                  <div className="bg-secondary-600 text-white px-2 md:px-3 py-0.5 md:py-1 rounded-full text-xs font-medium">
                     CTO & Co-Founder
                   </div>
                 </div>
               </div>
-              <h3 className="text-xl font-bold text-gray-900 mb-2">Ayush Thakur</h3>
-              <p className="text-gray-600 mb-4">
+              <h3 className="text-lg md:text-xl font-bold text-gray-900 mb-2">Ayush Thakur</h3>
+              <p className="text-xs md:text-sm lg:text-base text-gray-600 mb-3 md:mb-4">
                 Innovator at heart and researcher by pursuit, Ayush bridges science and technology to build secure, intelligent, and human-centered solutions. At RapsApp, he leads with a vision to simplify everyday services through innovation, trust, and digital excellence.
               </p>
               <div className="flex justify-center space-x-3">
@@ -514,22 +514,77 @@ export default function AboutPage() {
       </div>
 
       {/* Timeline Section */}
-      <div className="py-20 bg-white">
+      <div className="py-12 md:py-20 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <motion.div 
-            className="text-center mb-16"
+            className="text-center mb-10 md:mb-16"
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.6 }}
           >
-            <h2 className="text-4xl md:text-5xl font-bold text-gray-900 mb-6">Our Journey</h2>
-            <p className="text-xl text-gray-600 max-w-3xl mx-auto">
+            <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold text-gray-900 mb-4 md:mb-6">Our Journey</h2>
+            <p className="text-base md:text-xl text-gray-600 max-w-3xl mx-auto px-4">
               Key milestones that shaped RAPSAPP into the platform it is today
             </p>
           </motion.div>
 
-          <div className="relative">
+          {/* Mobile Timeline - Vertical Cards */}
+          <div className="md:hidden space-y-6">
+            <motion.div 
+              className="bg-gradient-to-br from-primary-50 to-white p-5 rounded-xl shadow-md border-l-4 border-primary-600"
+              initial={{ opacity: 0, x: -30 }}
+              whileInView={{ opacity: 1, x: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.5 }}
+            >
+              <div className="flex items-center mb-3">
+                <div className="w-3 h-3 bg-primary-600 rounded-full mr-3"></div>
+                <span className="text-primary-600 font-bold text-sm">2024</span>
+              </div>
+              <h3 className="text-lg font-bold text-gray-900 mb-2">Foundation & Vision</h3>
+              <p className="text-gray-600 text-sm">
+                RAPSAPP was founded with the mission to revolutionize home services in Himachal Pradesh
+              </p>
+            </motion.div>
+
+            <motion.div 
+              className="bg-gradient-to-br from-secondary-50 to-white p-5 rounded-xl shadow-md border-l-4 border-secondary-600"
+              initial={{ opacity: 0, x: -30 }}
+              whileInView={{ opacity: 1, x: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.5, delay: 0.1 }}
+            >
+              <div className="flex items-center mb-3">
+                <div className="w-3 h-3 bg-secondary-600 rounded-full mr-3"></div>
+                <span className="text-secondary-600 font-bold text-sm">2024</span>
+              </div>
+              <h3 className="text-lg font-bold text-gray-900 mb-2">Platform Launch</h3>
+              <p className="text-gray-600 text-sm">
+                Launched our digital platform connecting customers with verified service professionals
+              </p>
+            </motion.div>
+
+            <motion.div 
+              className="bg-gradient-to-br from-green-50 to-white p-5 rounded-xl shadow-md border-l-4 border-green-600"
+              initial={{ opacity: 0, x: -30 }}
+              whileInView={{ opacity: 1, x: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.5, delay: 0.2 }}
+            >
+              <div className="flex items-center mb-3">
+                <div className="w-3 h-3 bg-green-600 rounded-full mr-3"></div>
+                <span className="text-green-600 font-bold text-sm">2025</span>
+              </div>
+              <h3 className="text-lg font-bold text-gray-900 mb-2">Major Expansion</h3>
+              <p className="text-gray-600 text-sm">
+                Expanded services to {categoriesLoading ? '8' : categories.length}+ categories and reached 5,000+ satisfied customers
+              </p>
+            </motion.div>
+          </div>
+
+          {/* Desktop Timeline - Horizontal */}
+          <div className="relative hidden md:block">
             {/* Timeline line */}
             <div className="absolute left-1/2 transform -translate-x-px h-full w-0.5 bg-gradient-to-b from-primary-300 to-secondary-300"></div>
             

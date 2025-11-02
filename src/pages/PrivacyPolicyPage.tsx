@@ -2,34 +2,34 @@ import { Shield, Lock, Eye, UserCheck, FileText, Bell } from 'lucide-react';
 
 export default function PrivacyPolicyPage() {
   return (
-    <div className="min-h-screen bg-gray-50 py-12">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-gray-50 py-6 md:py-12 pb-20 md:pb-12">
+      <div className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8">
         {/* Header */}
-        <div className="bg-gradient-to-r from-primary-600 to-secondary-600 rounded-2xl p-8 mb-8 text-white">
-          <div className="flex items-center mb-4">
-            <Shield className="h-12 w-12 mr-4" />
+        <div className="bg-gradient-to-r from-primary-600 to-secondary-600 rounded-xl md:rounded-2xl p-5 md:p-8 mb-6 md:mb-8 text-white">
+          <div className="flex items-center mb-3 md:mb-4">
+            <Shield className="h-8 w-8 md:h-12 md:w-12 mr-3 md:mr-4" />
             <div>
-              <h1 className="text-4xl font-bold">Privacy Policy</h1>
-              <p className="text-primary-100 mt-2">Last updated: October 16, 2025</p>
+              <h1 className="text-2xl md:text-4xl font-bold">Privacy Policy</h1>
+              <p className="text-primary-100 text-xs md:text-base mt-1 md:mt-2">Last updated: October 16, 2025</p>
             </div>
           </div>
-          <p className="text-lg text-primary-50">
+          <p className="text-sm md:text-lg text-primary-50">
             Your privacy is important to us. This policy explains how RAPSAPP collects, uses, and protects your personal information.
           </p>
         </div>
 
         {/* Content */}
-        <div className="bg-white rounded-xl shadow-sm p-8 space-y-8">
+        <div className="bg-white rounded-xl shadow-sm p-4 md:p-8 space-y-6 md:space-y-8">
           
           {/* Section 1 */}
           <section>
-            <div className="flex items-start mb-4">
-              <FileText className="h-6 w-6 text-primary-600 mr-3 mt-1" />
+            <div className="flex items-start mb-3 md:mb-4">
+              <FileText className="h-5 w-5 md:h-6 md:w-6 text-primary-600 mr-2 md:mr-3 mt-1 flex-shrink-0" />
               <div>
-                <h2 className="text-2xl font-bold text-gray-900 mb-3">1. Information We Collect</h2>
-                <div className="text-gray-700 space-y-3">
+                <h2 className="text-lg md:text-2xl font-bold text-gray-900 mb-2 md:mb-3">1. Information We Collect</h2>
+                <div className="text-gray-700 space-y-2 md:space-y-3 text-sm md:text-base">
                   <p>We collect information that you provide directly to us, including:</p>
-                  <ul className="list-disc list-inside space-y-2 ml-4">
+                  <ul className="list-disc list-inside space-y-1.5 md:space-y-2 ml-2 md:ml-4 text-sm md:text-base">
                     <li><strong>Personal Information:</strong> Name, email address, phone number, and address</li>
                     <li><strong>Account Information:</strong> Username, password, and profile details</li>
                     <li><strong>Service Information:</strong> Service requests, booking details, and preferences</li>
@@ -42,14 +42,14 @@ export default function PrivacyPolicyPage() {
           </section>
 
           {/* Section 2 */}
-          <section className="border-t pt-8">
-            <div className="flex items-start mb-4">
-              <Eye className="h-6 w-6 text-primary-600 mr-3 mt-1" />
+          <section className="border-t pt-6 md:pt-8">
+            <div className="flex items-start mb-3 md:mb-4">
+              <Eye className="h-5 w-5 md:h-6 md:w-6 text-primary-600 mr-2 md:mr-3 mt-1 flex-shrink-0" />
               <div>
-                <h2 className="text-2xl font-bold text-gray-900 mb-3">2. How We Use Your Information</h2>
-                <div className="text-gray-700 space-y-3">
+                <h2 className="text-lg md:text-2xl font-bold text-gray-900 mb-2 md:mb-3">2. How We Use Your Information</h2>
+                <div className="text-gray-700 space-y-2 md:space-y-3 text-sm md:text-base">
                   <p>We use the information we collect to:</p>
-                  <ul className="list-disc list-inside space-y-2 ml-4">
+                  <ul className="list-disc list-inside space-y-1.5 md:space-y-2 ml-2 md:ml-4 text-sm md:text-base">
                     <li>Provide, maintain, and improve our services</li>
                     <li>Process your bookings and transactions</li>
                     <li>Send you service updates, confirmations, and notifications</li>
@@ -64,14 +64,14 @@ export default function PrivacyPolicyPage() {
           </section>
 
           {/* Section 3 */}
-          <section className="border-t pt-8">
-            <div className="flex items-start mb-4">
-              <Lock className="h-6 w-6 text-primary-600 mr-3 mt-1" />
+          <section className="border-t pt-6 md:pt-8">
+            <div className="flex items-start mb-3 md:mb-4">
+              <Lock className="h-5 w-5 md:h-6 md:w-6 text-primary-600 mr-2 md:mr-3 mt-1 flex-shrink-0" />
               <div>
-                <h2 className="text-2xl font-bold text-gray-900 mb-3">3. Information Security</h2>
-                <div className="text-gray-700 space-y-3">
+                <h2 className="text-lg md:text-2xl font-bold text-gray-900 mb-2 md:mb-3">3. Information Security</h2>
+                <div className="text-gray-700 space-y-2 md:space-y-3 text-sm md:text-base">
                   <p>We take reasonable measures to protect your personal information from unauthorized access, use, or disclosure:</p>
-                  <ul className="list-disc list-inside space-y-2 ml-4">
+                  <ul className="list-disc list-inside space-y-1.5 md:space-y-2 ml-2 md:ml-4 text-sm md:text-base">
                     <li>SSL encryption for data transmission</li>
                     <li>Secure servers with regular security audits</li>
                     <li>Limited access to personal information by authorized personnel only</li>

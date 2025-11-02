@@ -129,23 +129,23 @@ export default function FAQPage() {
     : faqData.filter(faq => faq.category === activeTab);
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 pb-20 md:pb-0">
       {/* Hero Section */}
-      <div className="relative bg-gradient-to-br from-primary-600 via-primary-700 to-secondary-600 text-white py-24 overflow-hidden">
+      <div className="relative bg-gradient-to-br from-primary-600 via-primary-700 to-secondary-600 text-white py-12 md:py-24 overflow-hidden">
         <div className="absolute inset-0 bg-black opacity-20"></div>
         <div className="absolute inset-0">
-          <div className="absolute top-20 left-20 w-32 h-32 bg-white opacity-10 rounded-full"></div>
-          <div className="absolute bottom-20 right-20 w-48 h-48 bg-white opacity-5 rounded-full"></div>
-          <div className="absolute top-40 right-40 w-20 h-20 bg-white opacity-15 rounded-full"></div>
+          <div className="absolute top-10 md:top-20 left-10 md:left-20 w-20 md:w-32 h-20 md:h-32 bg-white opacity-10 rounded-full"></div>
+          <div className="absolute bottom-10 md:bottom-20 right-10 md:right-20 w-32 md:w-48 h-32 md:h-48 bg-white opacity-5 rounded-full"></div>
+          <div className="absolute top-20 md:top-40 right-20 md:right-40 w-12 md:w-20 h-12 md:h-20 bg-white opacity-15 rounded-full"></div>
         </div>
         
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-12">
+        <div className="relative max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+          <div className="text-center mb-6 md:mb-12">
             <motion.h1 
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.8 }}
-              className="text-6xl md:text-7xl font-bold mb-8 bg-gradient-to-r from-white to-primary-100 bg-clip-text text-transparent"
+              className="text-3xl md:text-6xl lg:text-7xl font-bold mb-4 md:mb-8 bg-gradient-to-r from-white to-primary-100 bg-clip-text text-transparent"
             >
               Frequently Asked Questions
             </motion.h1>
@@ -153,7 +153,7 @@ export default function FAQPage() {
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.8, delay: 0.2 }}
-              className="text-xl md:text-2xl text-primary-100 max-w-4xl mx-auto leading-relaxed"
+              className="text-sm md:text-xl lg:text-2xl text-primary-100 max-w-4xl mx-auto leading-relaxed px-4"
             >
               Find answers to common questions about our services.
               <br className="hidden md:block" />

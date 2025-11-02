@@ -98,7 +98,7 @@ function Hero() {
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.8 }}
-            className="grid grid-cols-2 md:grid-cols-4 gap-6"
+            className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6"
           >
             {[
               { number: '5000+', label: 'Happy Customers', animate: true },
@@ -107,14 +107,14 @@ function Hero() {
               { number: '24/7', label: 'Customer Support', animate: false }
             ].map((stat, index) => (
               <div key={index} className="text-center">
-                <div className="text-3xl md:text-4xl font-bold mb-2">
+                <div className="text-2xl md:text-3xl lg:text-4xl font-bold mb-1 md:mb-2">
                   {stat.animate ? (
                     <AnimatedCounter value={stat.number} duration={2000} />
                   ) : (
                     stat.number
                   )}
                 </div>
-                <div className="text-primary-200">{stat.label}</div>
+                <div className="text-primary-200 text-xs md:text-base">{stat.label}</div>
               </div>
             ))}
           </motion.div>

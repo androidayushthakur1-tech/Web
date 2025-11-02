@@ -6,10 +6,12 @@ import { useAuth } from '../contexts/AuthContext';
 import { useCart } from '../contexts/CartContext';
 import { useServices } from '../hooks/useFirestoreServices';
 import logo from '../assets/images/logo.png';
+import MobileAccountDialog from './MobileAccountDialog';
 
   export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
+  const [showMobileAccountDialog, setShowMobileAccountDialog] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
   const [searchSuggestions, setSearchSuggestions] = useState<string[]>([]);
@@ -435,10 +437,10 @@ import logo from '../assets/images/logo.png';
             </div>
           </nav>
 
-          {/* Mobile menu button */}
+          {/* Mobile menu button - HIDDEN, replaced with bottom nav */}
           <button
             onClick={() => setIsMenuOpen(!isMenuOpen)}
-            className="md:hidden p-2 text-gray-700 hover:text-primary-600 transition-colors relative z-50"
+            className="hidden p-2 text-gray-700 hover:text-primary-600 transition-colors relative z-50"
           >
             <motion.div
               animate={{ rotate: isMenuOpen ? 90 : 0 }}
@@ -447,6 +449,11 @@ import logo from '../assets/images/logo.png';
               {isMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
             </motion.div>
           </button>
+
+          {/* Mobile: Just Logo, no menu button */}
+          <div className="md:hidden">
+            {/* Logo is already visible on the left */}
+          </div>
         </div>
 
         {/* Mobile Search - Hidden when menu is open */}
@@ -649,6 +656,25 @@ import logo from '../assets/images/logo.png';
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Floating Cart Button - Mobile Only */}
+      <Link
+        to="/cart"
+        className="md:hidden fixed top-20 right-4 z-40 bg-primary-600 hover:bg-primary-700 text-white p-3 rounded-full shadow-lg hover:shadow-xl transition-all active:scale-95"
+      >
+        <ShoppingBag className="h-6 w-6" />
+        {cartCount > 0 && (
+          <span className="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full w-6 h-6 flex items-center justify-center font-bold">
+            {cartCount > 9 ? '9+' : cartCount}
+          </span>
+        )}
+      </Link>
+
+      {/* Mobile Account Dialog */}
+      <MobileAccountDialog 
+        isOpen={showMobileAccountDialog} 
+        onClose={() => setShowMobileAccountDialog(false)} 
+      />
     </header>
   );
 }

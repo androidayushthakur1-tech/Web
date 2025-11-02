@@ -2,24 +2,24 @@ import { FileText, CheckCircle, AlertTriangle, Scale, Users, Shield } from 'luci
 
 export default function TermsPage() {
   return (
-    <div className="min-h-screen bg-gray-50 py-12">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-gray-50 py-6 md:py-12 pb-20 md:pb-12">
+      <div className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8">
         {/* Header */}
-        <div className="bg-gradient-to-r from-primary-600 to-secondary-600 rounded-2xl p-8 mb-8 text-white">
-          <div className="flex items-center mb-4">
-            <Scale className="h-12 w-12 mr-4" />
+        <div className="bg-gradient-to-r from-primary-600 to-secondary-600 rounded-xl md:rounded-2xl p-5 md:p-8 mb-6 md:mb-8 text-white">
+          <div className="flex items-center mb-3 md:mb-4">
+            <Scale className="h-8 w-8 md:h-12 md:w-12 mr-3 md:mr-4" />
             <div>
-              <h1 className="text-4xl font-bold">Terms & Conditions</h1>
-              <p className="text-primary-100 mt-2">Last updated: October 16, 2025</p>
+              <h1 className="text-2xl md:text-4xl font-bold">Terms & Conditions</h1>
+              <p className="text-primary-100 text-xs md:text-base mt-1 md:mt-2">Last updated: October 16, 2025</p>
             </div>
           </div>
-          <p className="text-lg text-primary-50">
+          <p className="text-sm md:text-lg text-primary-50">
             Please read these terms and conditions carefully before using RAPSAPP services.
           </p>
         </div>
 
         {/* Content */}
-        <div className="bg-white rounded-xl shadow-sm p-8 space-y-8">
+        <div className="bg-white rounded-xl shadow-sm p-4 md:p-8 space-y-6 md:space-y-8">
           
           {/* Section 1 */}
           <section>

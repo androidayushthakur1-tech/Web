@@ -1038,35 +1038,35 @@ export default function ServiceDetailPage() {
 
       {/* Quote Request Modal */}
       {showQuoteModal && service && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-2 md:p-4">
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
-            className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto"
+            className="bg-white rounded-xl md:rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto"
           >
-            <div className="sticky top-0 bg-gradient-to-r from-secondary-500 to-secondary-600 text-white p-6 rounded-t-2xl">
+            <div className="sticky top-0 bg-gradient-to-r from-secondary-500 to-secondary-600 text-white p-4 md:p-6 rounded-t-xl md:rounded-t-2xl">
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="text-2xl font-bold">Request a Quote</h2>
-                  <p className="text-secondary-100 text-sm mt-1">Get a custom quote for {service.name}</p>
+                  <h2 className="text-lg md:text-2xl font-bold">Request a Quote</h2>
+                  <p className="text-secondary-100 text-xs md:text-sm mt-1">Get a custom quote for {service.name}</p>
                 </div>
                 <button
                   onClick={() => setShowQuoteModal(false)}
-                  className="text-white hover:bg-white/20 rounded-full p-2 transition-colors"
+                  className="text-white hover:bg-white/20 rounded-full p-1.5 md:p-2 transition-colors"
                 >
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg className="w-5 h-5 md:w-6 md:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 </button>
               </div>
             </div>
 
-            <form onSubmit={handleQuoteSubmit} className="p-6 space-y-4">
+            <form onSubmit={handleQuoteSubmit} className="p-4 md:p-6 space-y-3 md:space-y-4">
               {/* Service Info */}
-              <div className="bg-gray-50 rounded-lg p-4 mb-4">
-                <div className="flex items-center space-x-3">
-                  <div className="w-16 h-16 rounded-lg overflow-hidden flex-shrink-0">
+              <div className="bg-gray-50 rounded-lg p-3 md:p-4 mb-3 md:mb-4">
+                <div className="flex items-center space-x-2 md:space-x-3">
+                  <div className="w-12 h-12 md:w-16 md:h-16 rounded-lg overflow-hidden flex-shrink-0">
                     <img
                       src={service.images?.[0] || service.image}
                       alt={service.name}
@@ -1074,16 +1074,16 @@ export default function ServiceDetailPage() {
                     />
                   </div>
                   <div>
-                    <h3 className="font-semibold text-gray-900">{service.name}</h3>
-                    <p className="text-sm text-gray-600">{service.category}</p>
-                    <p className="text-sm font-semibold text-primary-600">₹{service.price}</p>
+                    <h3 className="font-semibold text-gray-900 text-sm md:text-base">{service.name}</h3>
+                    <p className="text-xs md:text-sm text-gray-600">{service.category}</p>
+                    <p className="text-xs md:text-sm font-semibold text-primary-600">₹{service.price}</p>
                   </div>
                 </div>
               </div>
 
               {/* Form Fields */}
               <div>
-                <label htmlFor="quote-name" className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="quote-name" className="block text-xs md:text-sm font-medium text-gray-700 mb-1.5 md:mb-2">
                   Full Name *
                 </label>
                 <input
@@ -1093,13 +1093,13 @@ export default function ServiceDetailPage() {
                   required
                   value={quoteFormData.name}
                   onChange={handleQuoteFormChange}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-secondary-500 focus:border-transparent"
+                  className="w-full px-3 py-2 md:px-4 md:py-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-secondary-500 focus:border-transparent"
                   placeholder="Enter your name"
                 />
               </div>
 
               <div>
-                <label htmlFor="quote-email" className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="quote-email" className="block text-xs md:text-sm font-medium text-gray-700 mb-1.5 md:mb-2">
                   Email Address *
                 </label>
                 <input
@@ -1109,13 +1109,13 @@ export default function ServiceDetailPage() {
                   required
                   value={quoteFormData.email}
                   onChange={handleQuoteFormChange}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-secondary-500 focus:border-transparent"
+                  className="w-full px-3 py-2 md:px-4 md:py-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-secondary-500 focus:border-transparent"
                   placeholder="your.email@example.com"
                 />
               </div>
 
               <div>
-                <label htmlFor="quote-phone" className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="quote-phone" className="block text-xs md:text-sm font-medium text-gray-700 mb-1.5 md:mb-2">
                   Phone Number *
                 </label>
                 <input
@@ -1125,28 +1125,28 @@ export default function ServiceDetailPage() {
                   required
                   value={quoteFormData.phone}
                   onChange={handleQuoteFormChange}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-secondary-500 focus:border-transparent"
+                  className="w-full px-3 py-2 md:px-4 md:py-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-secondary-500 focus:border-transparent"
                   placeholder="10-digit mobile number"
                 />
               </div>
 
               <div>
-                <label htmlFor="quote-message" className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="quote-message" className="block text-xs md:text-sm font-medium text-gray-700 mb-1.5 md:mb-2">
                   Additional Requirements (Optional)
                 </label>
                 <textarea
                   id="quote-message"
                   name="message"
-                  rows={4}
+                  rows={3}
                   value={quoteFormData.message}
                   onChange={handleQuoteFormChange}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-secondary-500 focus:border-transparent resize-none"
+                  className="w-full px-3 py-2 md:px-4 md:py-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-secondary-500 focus:border-transparent resize-none"
                   placeholder="Tell us about your specific requirements..."
                 />
               </div>
 
               {/* Submit Button */}
-              <div className="flex space-x-3 pt-4">
+              <div className="flex space-x-2 md:space-x-3 pt-3 md:pt-4">
                 <button
                   type="button"
                   onClick={() => setShowQuoteModal(false)}

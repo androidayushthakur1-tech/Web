@@ -9,6 +9,7 @@ import Header from './components/Header';
 import Footer from './components/Footer';
 import ScrollToTop from './components/ScrollToTop';
 import ProtectedRoute from './components/ProtectedRoute';
+import MobileBottomNav from './components/MobileBottomNav';
 
 // Auth Provider
 import { AuthProvider } from './contexts/AuthContext';
@@ -82,10 +83,12 @@ function App() {
 
               {/* All other routes with Header and Footer */}
               <Route path="*" element={
-                <div className="min-h-screen bg-white">
-                  <Header />
-                  <main>
-                    <Routes>
+                <div className="min-h-screen bg-white md:bg-gray-50">
+                  {/* Mobile App-like Container */}
+                  <div className="md:max-w-full mx-auto md:bg-white">
+                    <Header />
+                    <main className="pb-20 md:pb-0 md:min-h-screen">
+                      <Routes>
                       {/* Public Routes */}
                       <Route path="/" element={<HomePage />} />
                       <Route path="/services" element={<ServicesPage />} />
@@ -138,6 +141,8 @@ function App() {
                     </Routes>
                   </main>
                   <Footer />
+                  <MobileBottomNav />
+                  </div>
                 </div>
               } />
             </Routes>
