@@ -1,19 +1,18 @@
-import { Home, Search, User, Menu, ShoppingBag } from 'lucide-react';
+import { Home, Search, User, Mail, Info } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
-import { useCart } from '../contexts/CartContext';
 import { motion } from 'framer-motion';
 import { useState } from 'react';
 import MobileAccountDialog from './MobileAccountDialog';
 
 export default function MobileBottomNav() {
   const location = useLocation();
-  const { cartCount } = useCart();
   const [showAccountDialog, setShowAccountDialog] = useState(false);
 
   const navItems = [
     { name: 'Home', icon: Home, path: '/', type: 'link' },
     { name: 'Services', icon: Search, path: '/services', type: 'link' },
-    { name: 'Cart', icon: ShoppingBag, path: '/cart', badge: cartCount, type: 'link' },
+    { name: 'About', icon: Info, path: '/about', type: 'link' },
+    { name: 'Contact', icon: Mail, path: '/contact', type: 'link' },
     { name: 'Account', icon: User, path: '/account', type: 'button' },
   ];
 
@@ -37,7 +36,7 @@ export default function MobileBottomNav() {
   return (
     <>
       <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 shadow-lg z-50">
-        <div className="flex justify-around items-center h-16 px-2">
+        <div className="flex justify-around items-center h-16 px-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.path);
@@ -47,22 +46,17 @@ export default function MobileBottomNav() {
                 {active && (
                   <motion.div
                     layoutId="activeTab"
-                    className="absolute top-0 left-1/2 transform -translate-x-1/2 w-12 h-1 bg-primary-600 rounded-b-full"
+                    className="absolute top-0 left-0 right-0 h-1 bg-primary-600 rounded-b-full"
                     initial={false}
-                    transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                    transition={{ type: "spring", stiffness: 380, damping: 28 }}
                   />
                 )}
                 
                 <div className={`relative ${active ? 'text-primary-600' : 'text-gray-500'}`}>
-                  <Icon className={`h-6 w-6 ${active ? 'scale-110' : ''} transition-transform`} />
-                  {item.badge && item.badge > 0 && (
-                    <span className="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center font-bold">
-                      {item.badge > 9 ? '9+' : item.badge}
-                    </span>
-                  )}
+                  <Icon className={`h-5 w-5 ${active ? 'scale-110' : ''} transition-transform duration-200`} />
                 </div>
                 
-                <span className={`text-xs mt-1 font-medium ${active ? 'text-primary-600' : 'text-gray-500'}`}>
+                <span className={`text-[10px] mt-1 font-medium ${active ? 'text-primary-600' : 'text-gray-500'}`}>
                   {item.name}
                 </span>
               </>

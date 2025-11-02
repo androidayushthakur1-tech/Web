@@ -557,18 +557,18 @@ export default function ServiceDetailPage() {
                   </div>
 
                   {/* Request Quote Section */}
-                  <div className="mt-6 pt-6 border-t border-gray-200">
-                    <div className="bg-gradient-to-r from-secondary-50 to-purple-50 rounded-xl p-6">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <h3 className="text-lg font-semibold text-gray-900 mb-2">Need a Custom Quote?</h3>
-                          <p className="text-sm text-gray-600">Get a personalized quote based on your specific requirements</p>
+                  <div className="mt-4 md:mt-6 pt-4 md:pt-6 border-t border-gray-200">
+                    <div className="bg-gradient-to-r from-secondary-50 to-purple-50 rounded-lg md:rounded-xl p-4 md:p-6">
+                      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 md:gap-0">
+                        <div className="flex-1">
+                          <h3 className="text-base md:text-lg font-semibold text-gray-900 mb-1 md:mb-2">Need a Custom Quote?</h3>
+                          <p className="text-xs md:text-sm text-gray-600 leading-relaxed">Get a personalized quote based on your requirements</p>
                         </div>
                         <button
                           onClick={() => setShowQuoteModal(true)}
-                          className="flex items-center space-x-2 px-5 py-3 bg-gradient-to-r from-secondary-500 to-secondary-600 text-white rounded-lg hover:from-secondary-600 hover:to-secondary-700 transition-all duration-300 shadow-md hover:shadow-lg font-medium whitespace-nowrap"
+                          className="flex items-center justify-center space-x-2 px-4 md:px-5 py-2.5 md:py-3 bg-gradient-to-r from-secondary-500 to-secondary-600 text-white rounded-lg hover:from-secondary-600 hover:to-secondary-700 transition-all duration-300 shadow-md hover:shadow-lg font-medium text-sm md:text-base whitespace-nowrap"
                         >
-                          <MessageSquare className="h-5 w-5" />
+                          <MessageSquare className="h-4 w-4 md:h-5 md:w-5" />
                           <span>Request Quote</span>
                         </button>
                       </div>

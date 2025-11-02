@@ -113,7 +113,7 @@ export default function Testimonials() {
             initial="hidden"
             whileInView="visible"
             viewport={{ once: true }}
-            className="flex gap-4 overflow-x-auto pb-4 snap-x snap-mandatory scroll-smooth"
+            className="flex gap-3 overflow-x-auto pb-4 px-1 snap-x snap-mandatory scroll-smooth"
             style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
           >
             <style>{`.flex::-webkit-scrollbar { display: none; }`}</style>
@@ -122,12 +122,12 @@ export default function Testimonials() {
                 key={testimonial.id}
                 // @ts-ignore - Framer Motion variants type issue
                 variants={cardVariants}
-                className="flex-none w-[85vw] snap-center"
+                className="flex-none w-[280px] snap-center"
               >
-                <div className="bg-white rounded-xl shadow-lg p-5 relative overflow-hidden h-full">
+                <div className="bg-white rounded-xl shadow-md hover:shadow-lg transition-shadow p-4 relative overflow-hidden h-full border border-gray-100">
                   {/* Quote Icon */}
-                  <div className="absolute top-3 right-3 text-primary-200">
-                    <Quote className="h-6 w-6" />
+                  <div className="absolute top-2 right-2 text-primary-100">
+                    <Quote className="h-8 w-8" />
                   </div>
 
                   {/* Rating */}
@@ -135,56 +135,56 @@ export default function Testimonials() {
                     {[...Array(5)].map((_, i) => (
                       <Star
                         key={i}
-                        className={`h-4 w-4 ${
+                        className={`h-3.5 w-3.5 ${
                           i < testimonial.rating
                             ? 'text-yellow-400 fill-current'
                             : 'text-gray-300'
                         }`}
                       />
                     ))}
-                    <span className="ml-2 text-sm font-medium text-gray-600">
+                    <span className="ml-1.5 text-xs font-semibold text-gray-700">
                       {testimonial.rating}.0
                     </span>
                   </div>
 
                   {/* Comment */}
-                  <p className="text-gray-700 mb-4 leading-relaxed text-sm">
+                  <p className="text-gray-700 mb-3 leading-relaxed text-xs line-clamp-4">
                     "{testimonial.comment}"
                   </p>
 
                   {/* Service */}
-                  <div className="mb-4">
-                    <span className="bg-primary-100 text-primary-700 px-2.5 py-1 rounded-full text-xs font-medium">
+                  <div className="mb-3">
+                    <span className="bg-primary-50 text-primary-700 px-2 py-0.5 rounded-full text-[10px] font-medium border border-primary-200">
                       {testimonial.service}
                     </span>
                   </div>
 
                   {/* Author Info */}
-                  <div className="flex items-center">
-                    <img
-                      src={testimonial.avatar}
-                      alt={testimonial.name}
-                      className="w-10 h-10 rounded-full mr-3"
-                    />
-                    <div>
-                      <h4 className="font-semibold text-gray-900 text-sm">
+                  <div className="flex items-center pt-3 border-t border-gray-100">
+                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-primary-400 to-secondary-400 flex items-center justify-center text-white font-bold text-xs mr-2.5 flex-shrink-0">
+                      {testimonial.name.charAt(0)}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <h4 className="font-semibold text-gray-900 text-xs truncate">
                         {testimonial.name}
                       </h4>
-                      <p className="text-xs text-gray-600">
-                        {testimonial.location}
+                      <p className="text-[10px] text-gray-500 truncate">
+                        📍 {testimonial.location}
                       </p>
                     </div>
                   </div>
 
                   {/* Decorative gradient */}
-                  <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-primary-400 to-secondary-400"></div>
+                  <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-primary-500 to-secondary-500"></div>
                 </div>
               </motion.div>
             ))}
           </motion.div>
           {/* Scroll Indicator */}
-          <div className="text-center mt-3">
-            <p className="text-xs text-gray-500">← Swipe to see more →</p>
+          <div className="text-center mt-2">
+            <p className="text-xs text-gray-400 flex items-center justify-center gap-1">
+              <span>←</span> Swipe to see more <span>→</span>
+            </p>
           </div>
         </div>
 

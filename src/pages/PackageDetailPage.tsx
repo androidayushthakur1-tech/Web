@@ -546,18 +546,18 @@ export default function PackageDetailPage() {
             </div>
 
             {/* Reviews Section - Outside tabs, at the bottom */}
-            <div className="bg-white rounded-2xl shadow-sm p-6 mt-6">
-              <div className="flex justify-between items-center pb-4 border-b border-gray-200 mb-6">
+            <div className="bg-white rounded-xl md:rounded-2xl shadow-sm p-4 md:p-6 mt-4 md:mt-6">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-4 border-b border-gray-200 mb-4 md:mb-6">
                 <div>
-                  <h3 className="text-xl font-bold text-gray-900">Customer Reviews</h3>
-                  <p className="text-sm text-gray-500 mt-1">See what customers say about this package</p>
+                  <h3 className="text-lg md:text-xl font-bold text-gray-900">Customer Reviews</h3>
+                  <p className="text-xs md:text-sm text-gray-500 mt-1">See what customers say about this package</p>
                 </div>
                 {user && (
                   <button
                     onClick={() => setShowReviewModal(true)}
-                    className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-all flex items-center gap-2 font-medium"
+                    className="px-3 py-2 md:px-4 md:py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-all flex items-center gap-1.5 md:gap-2 font-medium text-sm md:text-base whitespace-nowrap"
                   >
-                    <Star className="h-4 w-4" />
+                    <Star className="h-3.5 w-3.5 md:h-4 md:w-4" />
                     Write Review
                   </button>
                 )}
