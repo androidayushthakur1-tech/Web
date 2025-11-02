@@ -18,8 +18,6 @@ import MobileAccountDialog from './MobileAccountDialog';
   const [userLocation, setUserLocation] = useState('Detecting location...');
   const [locationLoading, setLocationLoading] = useState(true);
   const [isScrolled, setIsScrolled] = useState(false);
-  const [lastScrollY, setLastScrollY] = useState(0);
-  const [showHeader, setShowHeader] = useState(true);
   const { user, logout } = useAuth();
   const { cartCount } = useCart();
   const { services: allServices } = useServices();
@@ -28,26 +26,15 @@ import MobileAccountDialog from './MobileAccountDialog';
   const searchRef = useRef<HTMLDivElement>(null);
   const userDropdownRef = useRef<HTMLDivElement>(null);
 
-  // Handle scroll for mobile header hide/show
+  // Handle scroll for sticky header shadow
   useEffect(() => {
     const handleScroll = () => {
-      const currentScrollY = window.scrollY;
-      
-      if (currentScrollY > lastScrollY && currentScrollY > 100) {
-        // Scrolling down
-        setShowHeader(false);
-      } else {
-        // Scrolling up
-        setShowHeader(true);
-      }
-      
-      setIsScrolled(currentScrollY > 10);
-      setLastScrollY(currentScrollY);
+      setIsScrolled(window.scrollY > 10);
     };
 
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
-  }, [lastScrollY]);
+  }, []);
 
   const handleLogout = async () => {
     try {
@@ -280,7 +267,7 @@ import MobileAccountDialog from './MobileAccountDialog';
       </div>
 
       {/* Main Header */}
-      <div className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 md:block transition-transform duration-300 ${showHeader ? 'translate-y-0' : '-translate-y-full md:translate-y-0'} md:relative md:transform-none`}>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center py-4">
           {/* Logo */}
           <Link to="/" className="flex items-center">
@@ -291,8 +278,8 @@ import MobileAccountDialog from './MobileAccountDialog';
             />
           </Link>
 
-          {/* Mobile Cart Button - Extreme Right */}
-          <Link to="/cart" className="md:hidden relative p-2 text-gray-700 hover:text-primary-600 transition-colors">
+          {/* Mobile Cart Button - Absolute Right Corner */}
+          <Link to="/cart" className="md:hidden relative text-gray-700 hover:text-primary-600 transition-colors -mr-2">
             <ShoppingBag className="h-6 w-6" />
             {cartCount > 0 && (
               <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center font-bold">
