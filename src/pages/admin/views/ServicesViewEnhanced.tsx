@@ -214,34 +214,69 @@ export default function ServicesView() {
       } else {
         console.log('➕ Creating new service');
         
-        // For new services, create a clean object without any Firestore-specific methods
+        // Get category info
+        const selectedCategory = categories.find(c => c.id === formData.categoryId);
+        const categoryName = selectedCategory?.name || 'General';
+        
+        // For new services, build a completely clean object with guaranteed valid values
         const newServiceData: any = {
-          name: formData.name,
-          description: formData.description,
-          longDescription: formData.longDescription || formData.description,
-          category: serviceData.category,
+          name: formData.name.trim(),
+          description: (formData.description || formData.name).trim(),
+          longDescription: (formData.longDescription || formData.description || formData.name).trim(),
+          category: categoryName,
           categoryId: formData.categoryId,
+          provider: `RAPSAPP ${categoryName}`,
           price: priceValue,
-          duration: formData.duration,
-          location: formData.location || 'Himachal Pradesh',
-          image: formData.image || '',
-          images: formData.images ? formData.images.split('\n').filter(i => i.trim()) : (formData.image ? [formData.image] : []),
-          features: formData.features ? formData.features.split('\n').filter(f => f.trim()) : [],
-          includes: formData.includes ? formData.includes.split('\n').filter(i => i.trim()) : [],
-          popular: formData.popular || false,
-          featured: formData.featured || false,
-          new: formData.new || false,
-          trending: formData.trending || false,
-          showOnHomePage: formData.showOnHomePage || false,
-          showInPopularSection: formData.showInPopularSection || false,
-          showInFeaturedSection: formData.showInFeaturedSection || false,
+          duration: formData.duration || '1-2 hours',
+          location: formData.location && formData.location.trim() ? formData.location.trim() : 'Himachal Pradesh',
+          rating: 5,
+          reviews: 0,
+          popular: Boolean(formData.popular),
+          featured: Boolean(formData.featured),
+          new: Boolean(formData.new),
+          trending: Boolean(formData.trending),
+          showOnHomePage: Boolean(formData.showOnHomePage),
+          showInPopularSection: Boolean(formData.showInPopularSection),
+          showInFeaturedSection: Boolean(formData.showInFeaturedSection),
           hasAddons: addons.length > 0,
           isActive: formData.isActive !== false,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
         };
         
-        // Add optional fields only if they have valid values
+        // Add image only if provided and not empty
+        if (formData.image && formData.image.trim()) {
+          newServiceData.image = formData.image.trim();
+        }
+        
+        // Add images array - ensure it's not empty
+        const imagesList = formData.images 
+          ? formData.images.split('\n').filter(i => i.trim()).map(i => i.trim())
+          : (formData.image && formData.image.trim() ? [formData.image.trim()] : []);
+        
+        if (imagesList.length > 0) {
+          newServiceData.images = imagesList;
+        }
+        
+        // Add features array - ensure it's not empty
+        const featuresList = formData.features 
+          ? formData.features.split('\n').filter(f => f.trim()).map(f => f.trim())
+          : [];
+        
+        if (featuresList.length > 0) {
+          newServiceData.features = featuresList;
+        }
+        
+        // Add includes array - ensure it's not empty
+        const includesList = formData.includes 
+          ? formData.includes.split('\n').filter(i => i.trim()).map(i => i.trim())
+          : [];
+        
+        if (includesList.length > 0) {
+          newServiceData.includes = includesList;
+        }
+        
+        // Add optional price fields only if they have valid values
         if (formData.originalPrice && formData.originalPrice.trim()) {
           const originalPriceValue = parseFloat(formData.originalPrice);
           if (!isNaN(originalPriceValue) && originalPriceValue > 0) {
@@ -256,19 +291,26 @@ export default function ServicesView() {
         
         // Add addons if present
         if (addons.length > 0) {
-          newServiceData.addons = addons;
+          newServiceData.addons = addons.map(addon => ({
+            ...addon,
+            name: addon.name.trim(),
+            description: addon.description.trim()
+          }));
         }
         
-        // Final cleanup: remove any undefined or null values
+        // CRITICAL: Final cleanup - remove any undefined, null, or empty string values
+        const cleanData: any = {};
         Object.keys(newServiceData).forEach(key => {
-          if (newServiceData[key] === undefined || newServiceData[key] === null) {
-            delete newServiceData[key];
+          const value = newServiceData[key];
+          // Only include if value is not undefined, not null, and not an empty string
+          if (value !== undefined && value !== null && value !== '') {
+            cleanData[key] = value;
           }
         });
         
-        console.log('📝 Clean new service data:', JSON.stringify(newServiceData, null, 2));
+        console.log('📝 Clean new service data:', JSON.stringify(cleanData, null, 2));
         
-        const docRef = await addDoc(collection(db, 'services'), newServiceData);
+        const docRef = await addDoc(collection(db, 'services'), cleanData);
         console.log('✅ New service created with ID:', docRef.id);
         toast.success('Service added successfully!');
       }
