@@ -37,7 +37,6 @@ export default function ServicesView() {
     description: '',
     longDescription: '',
     categoryId: '',
-    provider: '',
     price: '',
     originalPrice: '',
     discount: '',
@@ -145,49 +144,64 @@ export default function ServicesView() {
         longDescription: formData.longDescription || formData.description,
         category: selectedCategory?.name || formData.categoryId,
         categoryId: formData.categoryId,
-        provider: formData.provider || `RAPSAPP ${selectedCategory?.name || 'Services'}`,
+        provider: `RAPSAPP ${selectedCategory?.name || 'Services'}`,
         price: priceValue,
-        duration: formData.duration,
-        location: formData.location,
-        image: formData.image,
-        images: formData.images ? formData.images.split('\n').filter(i => i.trim()) : [formData.image],
+        duration: formData.duration || '1-2 hours',
+        location: formData.location || 'Himachal Pradesh',
+        image: formData.image || '',
+        images: formData.images ? formData.images.split('\n').filter(i => i.trim()) : (formData.image ? [formData.image] : []),
         features: formData.features ? formData.features.split('\n').filter(f => f.trim()) : [],
         includes: formData.includes ? formData.includes.split('\n').filter(i => i.trim()) : [],
-        popular: formData.popular,
-        featured: formData.featured,
-        new: formData.new,
-        trending: formData.trending,
-        showOnHomePage: formData.showOnHomePage,
-        showInPopularSection: formData.showInPopularSection,
-        showInFeaturedSection: formData.showInFeaturedSection,
+        popular: formData.popular || false,
+        featured: formData.featured || false,
+        new: formData.new || false,
+        trending: formData.trending || false,
+        showOnHomePage: formData.showOnHomePage || false,
+        showInPopularSection: formData.showInPopularSection || false,
+        showInFeaturedSection: formData.showInFeaturedSection || false,
         hasAddons: addons.length > 0,
-        isActive: formData.isActive,
+        isActive: formData.isActive !== false,
         updatedAt: new Date().toISOString()
       };
 
       console.log('💾 Service data to save:', serviceData);
 
-      // Handle optional fields - either add them or delete them when editing
-      if (formData.originalPrice) {
-        serviceData.originalPrice = parseFloat(formData.originalPrice);
-        
-        // Calculate discount percentage based on originalPrice and price
-        if (parseFloat(formData.originalPrice) > priceValue) {
-          serviceData.discount = parseFloat((((parseFloat(formData.originalPrice) - priceValue) / parseFloat(formData.originalPrice)) * 100).toFixed(1));
-        } else if (editingService) {
-          serviceData.discount = deleteField();
+      // Handle optional fields - only add them if they have valid values
+      if (formData.originalPrice && formData.originalPrice.trim()) {
+        const originalPriceValue = parseFloat(formData.originalPrice);
+        if (!isNaN(originalPriceValue) && originalPriceValue > 0) {
+          serviceData.originalPrice = originalPriceValue;
+          
+          // Calculate discount percentage based on originalPrice and price
+          if (originalPriceValue > priceValue) {
+            serviceData.discount = parseFloat((((originalPriceValue - priceValue) / originalPriceValue) * 100).toFixed(1));
+          }
         }
-      } else if (editingService) {
-        serviceData.originalPrice = deleteField();
-        serviceData.discount = deleteField();
       }
 
-      // Handle addons field - either add it or explicitly delete it
+      // Handle addons field - only add if not empty
       if (addons.length > 0) {
         serviceData.addons = addons;
-      } else if (editingService) {
-        // If editing and no addons, explicitly remove the field
-        serviceData.addons = deleteField();
+      }
+      
+      // Remove any undefined values before saving
+      Object.keys(serviceData).forEach(key => {
+        if (serviceData[key] === undefined) {
+          delete serviceData[key];
+        }
+      });
+
+      // For editing, handle field removal separately
+      if (editingService) {
+        // Remove originalPrice and discount if not provided
+        if (!formData.originalPrice || !formData.originalPrice.trim()) {
+          serviceData.originalPrice = deleteField();
+          serviceData.discount = deleteField();
+        }
+        // Remove addons if empty
+        if (addons.length === 0) {
+          serviceData.addons = deleteField();
+        }
       }
 
       console.log('📤 Final service data before save:', JSON.stringify(serviceData, null, 2));
@@ -199,10 +213,62 @@ export default function ServicesView() {
         toast.success('Service updated successfully!');
       } else {
         console.log('➕ Creating new service');
-        const docRef = await addDoc(collection(db, 'services'), {
-          ...serviceData,
-          createdAt: new Date().toISOString()
+        
+        // For new services, create a clean object without any Firestore-specific methods
+        const newServiceData: any = {
+          name: formData.name,
+          description: formData.description,
+          longDescription: formData.longDescription || formData.description,
+          category: serviceData.category,
+          categoryId: formData.categoryId,
+          price: priceValue,
+          duration: formData.duration,
+          location: formData.location || 'Himachal Pradesh',
+          image: formData.image || '',
+          images: formData.images ? formData.images.split('\n').filter(i => i.trim()) : (formData.image ? [formData.image] : []),
+          features: formData.features ? formData.features.split('\n').filter(f => f.trim()) : [],
+          includes: formData.includes ? formData.includes.split('\n').filter(i => i.trim()) : [],
+          popular: formData.popular || false,
+          featured: formData.featured || false,
+          new: formData.new || false,
+          trending: formData.trending || false,
+          showOnHomePage: formData.showOnHomePage || false,
+          showInPopularSection: formData.showInPopularSection || false,
+          showInFeaturedSection: formData.showInFeaturedSection || false,
+          hasAddons: addons.length > 0,
+          isActive: formData.isActive !== false,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        };
+        
+        // Add optional fields only if they have valid values
+        if (formData.originalPrice && formData.originalPrice.trim()) {
+          const originalPriceValue = parseFloat(formData.originalPrice);
+          if (!isNaN(originalPriceValue) && originalPriceValue > 0) {
+            newServiceData.originalPrice = originalPriceValue;
+            
+            // Calculate discount percentage
+            if (originalPriceValue > priceValue) {
+              newServiceData.discount = parseFloat((((originalPriceValue - priceValue) / originalPriceValue) * 100).toFixed(1));
+            }
+          }
+        }
+        
+        // Add addons if present
+        if (addons.length > 0) {
+          newServiceData.addons = addons;
+        }
+        
+        // Final cleanup: remove any undefined or null values
+        Object.keys(newServiceData).forEach(key => {
+          if (newServiceData[key] === undefined || newServiceData[key] === null) {
+            delete newServiceData[key];
+          }
         });
+        
+        console.log('📝 Clean new service data:', JSON.stringify(newServiceData, null, 2));
+        
+        const docRef = await addDoc(collection(db, 'services'), newServiceData);
         console.log('✅ New service created with ID:', docRef.id);
         toast.success('Service added successfully!');
       }
@@ -225,7 +291,6 @@ export default function ServicesView() {
       description: service.description || '',
       longDescription: service.longDescription || service.description || '',
       categoryId: service.categoryId || service.category || '',
-      provider: service.provider || '',
       price: service.price?.toString() || '',
       originalPrice: service.originalPrice?.toString() || '',
       discount: service.discount?.toString() || '',
@@ -274,7 +339,6 @@ export default function ServicesView() {
       description: '',
       longDescription: '',
       categoryId: '',
-      provider: '',
       price: '',
       originalPrice: '',
       discount: '',
@@ -586,18 +650,12 @@ export default function ServicesView() {
                         <label className="block text-sm font-medium text-gray-700 mb-1">Short Description</label>
                         <textarea value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} rows={3} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent" placeholder="Brief description for cards and listings" />
                       </div>
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-sm font-medium text-gray-700 mb-1">Category *</label>
-                          <select value={formData.categoryId} onChange={e => setFormData({ ...formData, categoryId: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent" required>
-                            <option value="">Select a category</option>
-                            {categories.map(cat => (<option key={cat.id} value={cat.id}>{cat.name}</option>))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-sm font-medium text-gray-700 mb-1">Provider Name</label>
-                          <input type="text" value={formData.provider} onChange={e => setFormData({ ...formData, provider: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent" placeholder="Auto-generated if empty" />
-                        </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Category *</label>
+                        <select value={formData.categoryId} onChange={e => setFormData({ ...formData, categoryId: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent" required>
+                          <option value="">Select a category</option>
+                          {categories.map(cat => (<option key={cat.id} value={cat.id}>{cat.name}</option>))}
+                        </select>
                       </div>
                       <div className="grid grid-cols-3 gap-4">
                         <div>
@@ -645,8 +703,55 @@ export default function ServicesView() {
                       </div>
                       <div className="grid grid-cols-2 gap-4">
                         <div>
-                          <label className="block text-sm font-medium text-gray-700 mb-1">Duration</label>
-                          <input type="text" value={formData.duration} onChange={e => setFormData({ ...formData, duration: e.target.value })} placeholder="e.g., 2 hours" className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent" />
+                          <label className="block text-sm font-medium text-gray-700 mb-1">Duration *</label>
+                          <select 
+                            value={formData.duration} 
+                            onChange={e => setFormData({ ...formData, duration: e.target.value })} 
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                            required
+                          >
+                            <option value="">Select duration</option>
+                            <optgroup label="Hourly Based">
+                              <option value="30 minutes">30 minutes</option>
+                              <option value="1 hour">1 hour</option>
+                              <option value="1-2 hours">1-2 hours</option>
+                              <option value="2-3 hours">2-3 hours</option>
+                              <option value="3-4 hours">3-4 hours</option>
+                              <option value="4-5 hours">4-5 hours</option>
+                              <option value="5-6 hours">5-6 hours</option>
+                            </optgroup>
+                            <optgroup label="Single Day">
+                              <option value="Half day">Half day</option>
+                              <option value="Full day">Full day</option>
+                              <option value="1 day">1 day (no overnight)</option>
+                            </optgroup>
+                            <optgroup label="Multi-Day with Nights">
+                              <option value="2 days, 1 night">2 days, 1 night</option>
+                              <option value="3 days, 2 nights">3 days, 2 nights</option>
+                              <option value="4 days, 3 nights">4 days, 3 nights</option>
+                              <option value="5 days, 4 nights">5 days, 4 nights</option>
+                              <option value="6 days, 5 nights">6 days, 5 nights</option>
+                              <option value="7 days, 6 nights">7 days, 6 nights</option>
+                            </optgroup>
+                            <optgroup label="Weekly Packages">
+                              <option value="1 week (7 days, 6 nights)">1 week (7 days, 6 nights)</option>
+                              <option value="10 days, 9 nights">10 days, 9 nights</option>
+                              <option value="2 weeks (14 days, 13 nights)">2 weeks (14 days, 13 nights)</option>
+                              <option value="3 weeks (21 days, 20 nights)">3 weeks (21 days, 20 nights)</option>
+                            </optgroup>
+                            <optgroup label="Monthly">
+                              <option value="1 month">1 month</option>
+                              <option value="2 months">2 months</option>
+                              <option value="3 months">3 months</option>
+                              <option value="6 months">6 months</option>
+                            </optgroup>
+                            <optgroup label="One-Time / Variable">
+                              <option value="One-time service">One-time service</option>
+                              <option value="As needed">As needed</option>
+                              <option value="Varies">Varies</option>
+                              <option value="Customizable">Customizable</option>
+                            </optgroup>
+                          </select>
                         </div>
                         <div>
                           <label className="block text-sm font-medium text-gray-700 mb-1">Location</label>

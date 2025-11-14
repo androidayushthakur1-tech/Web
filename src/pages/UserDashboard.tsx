@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { UserCircle, Mail, Check, Key, LogOut, Calendar, Heart, MapPin, Phone, Edit } from 'lucide-react';
+import { UserCircle, Mail, Check, Key, LogOut, Calendar, Heart, MapPin, Phone, Edit, Star } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useError } from '../contexts/ErrorContext';
-import { getUserProfile, updateUserProfile, uploadProfileImage } from '../services/userService';
+import { getUserProfile, updateUserProfile, uploadProfileImage, calculateAndUpdateAverageRating } from '../services/userService';
 import type { UserProfile, UserAddress } from '../types/user';
 
 export default function UserDashboard() {
@@ -48,6 +48,9 @@ export default function UserDashboard() {
   const loadUserProfile = async () => {
     try {
       setLoading(true);
+      // Calculate and update average rating
+      await calculateAndUpdateAverageRating(user!.uid);
+      // Load updated profile
       const profile = await getUserProfile(user!.uid);
       if (profile) {
         setUserProfile(profile);
@@ -191,6 +194,15 @@ export default function UserDashboard() {
                   {userProfile?.displayName || 'Loading...'}
                 </h2>
                 <p className="text-gray-500">{userProfile?.email}</p>
+                {userProfile?.averageRating !== undefined && userProfile.averageRating > 0 && (
+                  <div className="mt-2 flex items-center justify-center space-x-1">
+                    <Star className="h-5 w-5 text-yellow-400 fill-yellow-400" />
+                    <span className="text-lg font-semibold text-gray-700">
+                      {userProfile.averageRating.toFixed(1)}
+                    </span>
+                    <span className="text-sm text-gray-500">Average Rating</span>
+                  </div>
+                )}
               </div>
               <div className="mt-6 space-y-2">
                 <button

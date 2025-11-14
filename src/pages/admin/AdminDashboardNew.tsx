@@ -8,12 +8,12 @@ import ServicesViewEnhanced from './views/ServicesViewEnhanced';
 import PackagesView from './views/PackagesView';
 import CategoriesView from './views/CategoriesView';
 import OrdersView from './views/OrdersView';
+import ServiceProvidersView from './views/ServiceProvidersView';
 import ContactsView from './views/ContactsView';
 import ReviewsView from './views/ReviewsView';
-import FeedbackView from './views/FeedbackView';
+import UnifiedFeedbackView from './views/UnifiedFeedbackView';
 import UsersView from './views/UsersView';
 import AnalyticsView from './views/AnalyticsView';
-import SettingsView from './views/SettingsView';
 import LoadingSpinner from '../../components/LoadingSpinner';
 
 export default function AdminDashboard() {
@@ -77,18 +77,18 @@ export default function AdminDashboard() {
         return <CategoriesView />;
       case 'orders':
         return <OrdersView />;
+      case 'providers':
+        return <ServiceProvidersView />;
       case 'contacts':
         return <ContactsView />;
       case 'reviews':
         return <ReviewsView />;
       case 'feedback':
-        return <FeedbackView />;
+        return <UnifiedFeedbackView />;
       case 'users':
         return <UsersView />;
       case 'analytics':
         return <AnalyticsView />;
-      case 'settings':
-        return <SettingsView />;
       default:
         return <DashboardView />;
     }

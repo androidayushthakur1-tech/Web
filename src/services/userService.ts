@@ -1,4 +1,4 @@
-import { doc, setDoc, getDoc, updateDoc, collection } from 'firebase/firestore';
+import { doc, setDoc, getDoc, updateDoc, collection, query, where, getDocs } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, storage } from '../firebase/config';
 import type { UserProfile } from '../types/user';
@@ -80,6 +80,38 @@ export const uploadProfileImage = async (uid: string, file: File) => {
     return downloadURL;
   } catch (error) {
     console.error('Error uploading profile image:', error);
+    throw error;
+  }
+};
+
+export const calculateAndUpdateAverageRating = async (userId: string) => {
+  try {
+    const reviewsRef = collection(db, 'reviews');
+    const q = query(reviewsRef, where('userId', '==', userId));
+    const querySnapshot = await getDocs(q);
+    
+    if (querySnapshot.empty) {
+      // No reviews yet, set rating to 0
+      await updateUserProfile(userId, { averageRating: 0 });
+      return 0;
+    }
+
+    let totalRating = 0;
+    let count = 0;
+    
+    querySnapshot.forEach((doc) => {
+      const review = doc.data();
+      if (review.rating && typeof review.rating === 'number') {
+        totalRating += review.rating;
+        count++;
+      }
+    });
+
+    const averageRating = count > 0 ? totalRating / count : 0;
+    await updateUserProfile(userId, { averageRating });
+    return averageRating;
+  } catch (error) {
+    console.error('Error calculating average rating:', error);
     throw error;
   }
 };

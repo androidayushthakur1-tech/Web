@@ -26,6 +26,7 @@ import CartPage from './pages/CartPage';
 import CheckoutPage from './pages/CheckoutPage';
 import AccountPage from './pages/AccountPage';
 import AdminDashboard from './pages/admin/AdminDashboardNew';
+import AdminForceAccess from './pages/admin/AdminForceAccess';
 import FAQPage from './pages/FAQPage';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
@@ -53,6 +54,16 @@ function App() {
             <CartProvider>
               <ScrollToTop />
               <Routes>
+                {/* Admin Force Access - For debugging */}
+                <Route 
+                  path="/admin-fix" 
+                  element={
+                    <ProtectedRoute>
+                      <AdminForceAccess />
+                    </ProtectedRoute>
+                  } 
+                />
+
                 {/* Admin Panel - No Header/Footer */}
                 <Route 
                   path="/admin/*" 

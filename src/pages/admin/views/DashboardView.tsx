@@ -22,8 +22,8 @@ export default function DashboardView() {
     totalOrders: 0,
     totalRevenue: 0,
     totalServices: 0,
-    pendingReviews: 0,
-    newFeedback: 0,
+    totalServiceProviders: 0,
+    activeServiceProviders: 0,
     activeOrders: 0,
     completedOrders: 0,
   });
@@ -57,9 +57,9 @@ export default function DashboardView() {
       }, 0);
       console.log('Total revenue:', totalRevenue);
 
-      // Count active and completed orders
+      // Count active and completed orders (including 'active' status)
       const activeOrders = orders.filter((o: any) => 
-        ['pending', 'confirmed', 'in-progress'].includes(o.status)
+        ['pending', 'confirmed', 'in-progress', 'active'].includes(o.status)
       ).length;
       const completedOrders = orders.filter((o: any) => o.status === 'completed').length;
       console.log('Active orders:', activeOrders, 'Completed:', completedOrders);
@@ -69,57 +69,138 @@ export default function DashboardView() {
       const totalServices = servicesSnapshot.size;
       console.log('Total services:', totalServices);
 
-      // Load pending reviews
-      const reviewsQuery = query(collection(db, 'reviews'), where('status', '==', 'pending'));
-      const reviewsSnapshot = await getDocs(reviewsQuery);
-      const pendingReviews = reviewsSnapshot.size;
-      console.log('Pending reviews:', pendingReviews);
-
-      // Load new feedback (only count submissions less than 24 hours old)
-      const feedbackQuery = query(collection(db, 'feedback'), where('status', '==', 'submitted'));
-      const feedbackSnapshot = await getDocs(feedbackQuery);
+      // Load service providers
+      const serviceProvidersSnapshot = await getDocs(collection(db, 'serviceProviders'));
+      const serviceProviders = serviceProvidersSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      const totalServiceProviders = serviceProviders.length;
       
-      // Filter for truly new feedback (less than 24 hours old)
+      // Count active service providers (those who are available/active)
+      const activeServiceProviders = serviceProviders.filter((p: any) => 
+        p.status === 'active' || p.isActive === true || p.available === true
+      ).length;
+      console.log('Total service providers:', totalServiceProviders, 'Active:', activeServiceProviders);
+
+      // Load feedback from ALL 4 categories
       const now = new Date().getTime();
       const oneDayInMs = 24 * 60 * 60 * 1000;
-      const allFeedback = feedbackSnapshot.docs.map(doc => ({ 
-        id: doc.id, 
-        ...doc.data() 
-      }));
       
+      const [
+        customerFeedbackSnap,
+        providerFeedbackSnap,
+        platformFeedbacksSnap,
+        platformFeedbackSnap
+      ] = await Promise.all([
+        getDocs(collection(db, 'customerFeedbacks')),
+        getDocs(collection(db, 'feedback')),
+        getDocs(collection(db, 'platformFeedbacks')).catch(() => ({ docs: [] })),
+        getDocs(collection(db, 'platformFeedback')).catch(() => ({ docs: [] }))
+      ]);
+
+      // Process all feedback types
+      const customerFeedback = customerFeedbackSnap.docs.map(doc => {
+        const data = doc.data();
+        const timestamp = new Date(data.createdAt || 0).getTime();
+        return {
+          id: doc.id,
+          type: 'customer',
+          ...data,
+          timestamp,
+          displayTimestamp: new Date(timestamp).toLocaleString('en-IN', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: true
+          }),
+          displayName: data.userName || data.customerName || 'Anonymous',
+          title: data.serviceName || 'Customer Feedback'
+        };
+      });
+
+      const providerFeedback = providerFeedbackSnap.docs.map(doc => {
+        const data = doc.data();
+        const timestamp = new Date(data.createdAt || 0).getTime();
+        return {
+          id: doc.id,
+          type: 'provider',
+          ...data,
+          timestamp,
+          displayTimestamp: new Date(timestamp).toLocaleString('en-IN', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: true
+          }),
+          displayName: data.userName || 'Anonymous',
+          title: data.serviceName || 'Provider Feedback'
+        };
+      });
+
+      const platformFeedback = [...platformFeedbacksSnap.docs, ...platformFeedbackSnap.docs].map(doc => {
+        const data = doc.data();
+        const timestamp = new Date(data.createdAt || data.submittedAt || 0).getTime();
+        return {
+          id: doc.id,
+          type: data.platform === 'mobile' ? 'app' : 'website',
+          ...data,
+          timestamp,
+          displayTimestamp: new Date(timestamp).toLocaleString('en-IN', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: true
+          }),
+          displayName: data.name || data.userName || 'Anonymous',
+          title: data.platform === 'mobile' ? 'App Feedback' : 'Website Feedback'
+        };
+      });
+
+      // Combine all feedback
+      const allFeedback = [...customerFeedback, ...providerFeedback, ...platformFeedback];
+      
+      // Filter for truly new feedback (less than 24 hours old)
       const trulyNewFeedback = allFeedback.filter((item: any) => {
-        const createdAt = new Date(item.createdAt || 0).getTime();
-        return (now - createdAt) < oneDayInMs;
+        return (now - item.timestamp) < oneDayInMs;
       });
       
       const newFeedback = trulyNewFeedback.length;
-      console.log('New feedback (less than 24h):', newFeedback);
+      console.log('New feedback from all categories (less than 24h):', newFeedback);
 
-      // Get recent orders (last 5)
-      const sortedOrders = orders.sort((a: any, b: any) => {
-        const dateA = new Date(a.createdAt || 0).getTime();
-        const dateB = new Date(b.createdAt || 0).getTime();
-        return dateB - dateA;
-      }).slice(0, 5);
+      // Get recent orders (last 5) with timestamps
+      const sortedOrders = orders.map((order: any) => {
+        const timestamp = new Date(order.createdAt || 0).getTime();
+        return {
+          ...order,
+          timestamp,
+          displayTimestamp: new Date(timestamp).toLocaleString('en-IN', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: true
+          })
+        };
+      }).sort((a: any, b: any) => b.timestamp - a.timestamp).slice(0, 5);
 
-      // Get recent feedback (last 5, with isNew flag)
+      // Get recent feedback (last 5, with isNew flag) sorted by timestamp
       const sortedFeedback = allFeedback.map((item: any) => {
-        const createdAt = new Date(item.createdAt || 0).getTime();
-        const isNew = (now - createdAt) < oneDayInMs;
+        const isNew = (now - item.timestamp) < oneDayInMs;
         return { ...item, isNew };
-      }).sort((a: any, b: any) => {
-        const dateA = new Date(a.createdAt || 0).getTime();
-        const dateB = new Date(b.createdAt || 0).getTime();
-        return dateB - dateA;
-      }).slice(0, 5);
+      }).sort((a: any, b: any) => b.timestamp - a.timestamp).slice(0, 5);
 
       setStats({
         totalUsers,
         totalOrders,
         totalRevenue,
         totalServices,
-        pendingReviews,
-        newFeedback,
+        totalServiceProviders,
+        activeServiceProviders,
         activeOrders,
         completedOrders,
       });
@@ -195,15 +276,15 @@ export default function DashboardView() {
           color="green"
         />
         <StatsCard
-          title="Pending Reviews"
-          value={stats.pendingReviews.toLocaleString()}
-          icon={Star}
+          title="Service Providers"
+          value={stats.totalServiceProviders.toLocaleString()}
+          icon={Users}
           color="orange"
         />
         <StatsCard
-          title="New Feedback"
-          value={stats.newFeedback.toLocaleString()}
-          icon={MessageSquare}
+          title="Active Providers"
+          value={stats.activeServiceProviders.toLocaleString()}
+          icon={TrendingUp}
           color="purple"
         />
       </div>
@@ -230,6 +311,9 @@ export default function DashboardView() {
                     <p className="font-medium text-gray-900">Order #{order.id.slice(-8)}</p>
                     <p className="text-sm text-gray-500">
                       {order.items?.length || 0} item(s) • ₹{order.payment?.total?.toLocaleString() || 0}
+                    </p>
+                    <p className="text-xs text-gray-400 mt-1">
+                      🕐 {order.displayTimestamp}
                     </p>
                   </div>
                   <span className={`px-3 py-1 rounded-full text-xs font-medium ${
@@ -269,28 +353,41 @@ export default function DashboardView() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
-                      <p className="font-medium text-gray-900 truncate">{feedback.serviceName}</p>
+                      <p className="font-medium text-gray-900 truncate">{feedback.title || feedback.serviceName}</p>
                       {feedback.isNew && (
                         <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-gradient-to-r from-red-500 to-pink-500 text-white animate-pulse">
                           🔥 NEW
                         </span>
                       )}
-                    </div>
-                    <div className="flex items-center mt-1">
-                      {[...Array(5)].map((_, i) => (
-                        <Star
-                          key={i}
-                          className={`h-3 w-3 ${
-                            i < (feedback.ratings?.overall || feedback.overallRating || 0)
-                              ? 'text-yellow-400 fill-yellow-400'
-                              : 'text-gray-300'
-                          }`}
-                        />
-                      ))}
-                      <span className="text-xs text-gray-500 ml-2">
-                        {feedback.ratings?.overall || feedback.overallRating || 0}/5
+                      <span className={`px-2 py-0.5 rounded text-xs font-medium ${
+                        feedback.type === 'customer' ? 'bg-green-100 text-green-700' :
+                        feedback.type === 'provider' ? 'bg-purple-100 text-purple-700' :
+                        feedback.type === 'app' ? 'bg-orange-100 text-orange-700' :
+                        'bg-pink-100 text-pink-700'
+                      }`}>
+                        {feedback.type}
                       </span>
                     </div>
+                    <p className="text-sm text-gray-600 truncate">
+                      {feedback.displayName} • {feedback.displayTimestamp}
+                    </p>
+                    {(feedback.ratings?.overall || feedback.overallRating) > 0 && (
+                      <div className="flex items-center mt-1">
+                        {[...Array(5)].map((_, i) => (
+                          <Star
+                            key={i}
+                            className={`h-3 w-3 ${
+                              i < (feedback.ratings?.overall || feedback.overallRating || 0)
+                                ? 'text-yellow-400 fill-yellow-400'
+                                : 'text-gray-300'
+                            }`}
+                          />
+                        ))}
+                        <span className="text-xs text-gray-500 ml-2">
+                          {feedback.ratings?.overall || feedback.overallRating || 0}/5
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -298,33 +395,6 @@ export default function DashboardView() {
           )}
         </motion.div>
       </div>
-
-      {/* Quick Actions */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2 }}
-        className="bg-gradient-to-r from-primary-600 to-primary-700 rounded-xl shadow-lg p-6 text-white"
-      >
-        <h2 className="text-xl font-semibold mb-4">Quick Actions</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <button className="bg-white/20 hover:bg-white/30 backdrop-blur-sm rounded-lg p-4 text-left transition-colors">
-            <Package className="h-8 w-8 mb-2" />
-            <p className="font-medium">Add New Service</p>
-            <p className="text-sm text-white/80">Create a new service listing</p>
-          </button>
-          <button className="bg-white/20 hover:bg-white/30 backdrop-blur-sm rounded-lg p-4 text-left transition-colors">
-            <Star className="h-8 w-8 mb-2" />
-            <p className="font-medium">Moderate Reviews</p>
-            <p className="text-sm text-white/80">{stats.pendingReviews} pending reviews</p>
-          </button>
-          <button className="bg-white/20 hover:bg-white/30 backdrop-blur-sm rounded-lg p-4 text-left transition-colors">
-            <MessageSquare className="h-8 w-8 mb-2" />
-            <p className="font-medium">View Feedback</p>
-            <p className="text-sm text-white/80">{stats.newFeedback} new feedback</p>
-          </button>
-        </div>
-      </motion.div>
     </div>
   );
 }

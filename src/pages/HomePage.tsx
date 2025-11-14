@@ -21,6 +21,9 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import PackagesSection from '../components/PackagesSection';
 import AnimatedCounter from '../components/AnimatedCounter';
 
+// Import admin setup utilities and expose to window
+import adminSetup from '../utils/adminSetup';
+
 // Hero Section Component
 function Hero() {
   return (
@@ -968,6 +971,17 @@ function CustomerTrustAndTestimonials() {
 
 // Main HomePage Component
 export default function HomePage() {
+  // Make admin setup available in console
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      (window as any).adminSetup = adminSetup;
+      console.log('🔧 Admin setup utilities loaded. Use these commands in console:');
+      console.log('   await checkAdminUsers() - Check existing admin users');
+      console.log('   await createAdminUser(userId, email, name) - Create admin user');
+      console.log('   await migrateUserToAdmin(userId) - Migrate existing user to admin');
+    }
+  }, []);
+
   // Track website visits
   useEffect(() => {
     const trackVisit = () => {

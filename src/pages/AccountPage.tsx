@@ -12,6 +12,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import { generateInvoicePDF, shareOrderDetails } from '../utils/invoiceGenerator';
 import { useCart } from '../contexts/CartContext';
 import { FeedbackModal } from '../components/FeedbackModal';
+import { calculateAndUpdateAverageRating } from '../services/userService';
 
 export default function AccountPage() {
   const { user, loading: authLoading } = useAuth();
@@ -75,6 +76,14 @@ export default function AccountPage() {
     try {
       setLoading(true);
       setError(null);
+      
+      // Calculate and update average rating first
+      try {
+        await calculateAndUpdateAverageRating(user.uid);
+      } catch (ratingError) {
+        console.error('Error calculating rating:', ratingError);
+        // Don't fail the whole profile load if rating calculation fails
+      }
       
       // Get user document reference
       const userRef = doc(db, 'users', user.uid);
@@ -920,8 +929,16 @@ export default function AccountPage() {
               className="bg-white rounded-2xl shadow-lg p-6"
             >
               <div className="text-center mb-6">
-                <div className="w-24 h-24 bg-primary-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <User className="h-12 w-12 text-primary-600" />
+                <div className="w-24 h-24 bg-primary-100 rounded-full flex items-center justify-center mx-auto mb-4 overflow-hidden">
+                  {userProfile?.profileImage ? (
+                    <img
+                      src={userProfile.profileImage}
+                      alt="Profile"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <User className="h-12 w-12 text-primary-600" />
+                  )}
                 </div>
                 <h2 className="text-xl font-semibold text-gray-900">
                   {userProfile?.fullName || 'Loading...'}
@@ -982,6 +999,24 @@ export default function AccountPage() {
               {/* Stats */}
               <div className="mt-6 pt-6 border-t border-gray-200">
                 <div className="grid grid-cols-1 gap-4">
+                  {/* User Rating */}
+                  {userProfile?.averageRating !== undefined && userProfile.averageRating > 0 && (
+                    <div className="bg-yellow-50 rounded-lg p-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <div className="text-sm text-gray-600 mb-1">Your Rating</div>
+                          <div className="flex items-center space-x-2">
+                            <div className="text-3xl font-bold text-yellow-600">
+                              {userProfile.averageRating.toFixed(1)}
+                            </div>
+                            <Star className="h-6 w-6 text-yellow-500 fill-yellow-500" />
+                          </div>
+                        </div>
+                        <Star className="h-10 w-10 text-yellow-500 opacity-50" />
+                      </div>
+                    </div>
+                  )}
+
                   {/* Total Bookings */}
                   <div className="bg-primary-50 rounded-lg p-4">
                     <div className="flex items-center justify-between">

@@ -13,6 +13,7 @@
     "rules": "storage.rules"
   },
   "hosting": {
+    "site": "rapsappweb-4f4b6",
     "public": "dist",
     "ignore": [
       "firebase.json",

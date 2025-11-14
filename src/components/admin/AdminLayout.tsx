@@ -10,13 +10,13 @@ import {
   MessageSquare, 
   Users, 
   BarChart3, 
-  Settings,
   Menu,
   X,
   LogOut,
   User,
   Home,
-  Mail
+  Mail,
+  Briefcase
 } from 'lucide-react';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -40,12 +40,12 @@ export default function AdminLayout({ children, activeTab, onTabChange }: AdminL
     { id: 'packages', label: 'Packages', icon: Package2 },
     { id: 'categories', label: 'Categories', icon: FolderTree },
     { id: 'orders', label: 'Orders', icon: ShoppingBag },
+    { id: 'providers', label: 'Service Providers', icon: Briefcase },
     { id: 'contacts', label: 'Contacts', icon: Mail },
     { id: 'reviews', label: 'Reviews', icon: Star },
     { id: 'feedback', label: 'Feedback', icon: MessageSquare },
     { id: 'users', label: 'Users', icon: Users },
     { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-    { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
   const handleLogout = async () => {
