@@ -16,7 +16,8 @@ import {
   User,
   Home,
   Mail,
-  Briefcase
+  Briefcase,
+  Tag
 } from 'lucide-react';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -41,6 +42,7 @@ export default function AdminLayout({ children, activeTab, onTabChange }: AdminL
     { id: 'categories', label: 'Categories', icon: FolderTree },
     { id: 'orders', label: 'Orders', icon: ShoppingBag },
     { id: 'providers', label: 'Service Providers', icon: Briefcase },
+    { id: 'promos', label: 'Promo Codes', icon: Tag },
     { id: 'contacts', label: 'Contacts', icon: Mail },
     { id: 'reviews', label: 'Reviews', icon: Star },
     { id: 'feedback', label: 'Feedback', icon: MessageSquare },

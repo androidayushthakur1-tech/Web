@@ -452,6 +452,15 @@ export default function ServiceDetailPage() {
             <div className="bg-white rounded-xl md:rounded-2xl shadow-sm p-4 md:p-6">
               <div className="flex flex-col md:flex-row md:justify-between md:items-start mb-4 md:mb-6 space-y-3 md:space-y-0">
                 <div className="flex-1">
+                  {/* Category Badge */}
+                  {service.category && (
+                    <div className="mb-2 md:mb-3">
+                      <span className="inline-flex items-center px-3 py-1 rounded-full text-xs md:text-sm font-semibold bg-gradient-to-r from-primary-100 to-blue-100 text-primary-700 border border-primary-200 shadow-sm">
+                        <Package className="h-3.5 w-3.5 md:h-4 md:w-4 mr-1.5" />
+                        {service.category}
+                      </span>
+                    </div>
+                  )}
                   <h1 className="text-xl md:text-2xl lg:text-3xl font-bold text-gray-900 mb-2 md:mb-3">{service.name}</h1>
                   <div className="flex flex-wrap items-center gap-2 md:gap-3 lg:gap-4 text-xs md:text-sm text-gray-600">
                     <div className="flex items-center space-x-1">
@@ -462,10 +471,12 @@ export default function ServiceDetailPage() {
                       <Clock className="h-3.5 w-3.5 md:h-4 md:w-4" />
                       <span>{service.duration}</span>
                     </div>
-                    <div className="flex items-center space-x-1">
-                      <MapPin className="h-3.5 w-3.5 md:h-4 md:w-4" />
-                      <span className="truncate max-w-[150px] sm:max-w-none">{service.location}</span>
-                    </div>
+                    {service.location && (
+                      <div className="flex items-center space-x-1">
+                        <MapPin className="h-3.5 w-3.5 md:h-4 md:w-4" />
+                        <span className="truncate max-w-[150px] sm:max-w-none">{service.location}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
                 <div className="flex flex-col items-start md:items-end bg-primary-50 md:bg-transparent p-3 md:p-0 rounded-lg md:rounded-none -mx-4 md:mx-0">

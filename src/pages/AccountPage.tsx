@@ -11,7 +11,7 @@ import type { UserProfile, UserAddress } from '../types/user';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { generateInvoicePDF, shareOrderDetails } from '../utils/invoiceGenerator';
 import { useCart } from '../contexts/CartContext';
-import { FeedbackModal } from '../components/FeedbackModal';
+import PlatformFeedbackModal from '../components/PlatformFeedbackModal';
 import { calculateAndUpdateAverageRating } from '../services/userService';
 
 export default function AccountPage() {
@@ -19,7 +19,7 @@ export default function AccountPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { addToCart } = useCart();
-  const [activeTab, setActiveTab] = useState<'profile' | 'addresses' | 'orders' | 'settings'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'addresses' | 'orders' | 'reviews' | 'settings'>('profile');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
@@ -59,6 +59,8 @@ export default function AccountPage() {
   const [showProfileWarning, setShowProfileWarning] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [feedbackOrder, setFeedbackOrder] = useState<any>(null);
+  const [reviews, setReviews] = useState<any[]>([]);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
 
   const fetchUserProfile = async () => {
     if (!user) {
@@ -77,21 +79,28 @@ export default function AccountPage() {
       setLoading(true);
       setError(null);
       
-      // Calculate and update average rating first
-      try {
-        await calculateAndUpdateAverageRating(user.uid);
-      } catch (ratingError) {
-        console.error('Error calculating rating:', ratingError);
-        // Don't fail the whole profile load if rating calculation fails
-      }
+      // Calculate rating silently in background (don't wait)
+      calculateAndUpdateAverageRating(user.uid).catch(() => {
+        // Silently ignore rating calculation errors
+      });
       
       // Get user document reference
       const userRef = doc(db, 'users', user.uid);
       
-      // Attempt to fetch the user document
-      const userDoc = await getDoc(userRef);
+      // Fetch with timeout - max 5 seconds
+      const timeoutPromise = new Promise<never>((_, reject) => 
+        setTimeout(() => reject(new Error('timeout')), 5000)
+      );
       
-      if (!userDoc.exists()) {
+      const userDoc = await Promise.race([
+        getDoc(userRef),
+        timeoutPromise
+      ]).catch(err => {
+        // If offline or timeout, use basic auth data
+        return null;
+      });
+      
+      if (!userDoc || !userDoc.exists()) {
         // Initialize user profile if it doesn't exist
         const newProfile: UserProfile = {
           uid: user.uid,
@@ -193,7 +202,11 @@ export default function AccountPage() {
       // Query orders collection where userId matches current user
       const ordersRef = collection(db, 'orders');
       
-      // Try with orderBy first
+      // Fetch orders with timeout
+      const ordersTimeoutPromise = new Promise<never>((_, reject) => 
+        setTimeout(() => reject(new Error('Orders fetch timeout')), 5000)
+      );
+
       try {
         const q = query(
           ordersRef,
@@ -201,7 +214,11 @@ export default function AccountPage() {
           orderBy('createdAt', 'desc')
         );
         
-        const querySnapshot = await getDocs(q);
+        const querySnapshot = await Promise.race([
+          getDocs(q),
+          ordersTimeoutPromise
+        ]);
+        
         const fetchedOrders = querySnapshot.docs.map(doc => ({
           id: doc.id,
           ...doc.data()
@@ -209,14 +226,27 @@ export default function AccountPage() {
         
         setOrders(fetchedOrders);
       } catch (indexError: any) {
-        // If index error, try without orderBy
+        // If timeout or offline, show empty orders
+        if (indexError.message === 'Orders fetch timeout' || indexError.code === 'unavailable') {
+          setOrders([]);
+          return;
+        }
         
+        // If index error, try without orderBy
         const q = query(
           ordersRef,
           where('userId', '==', user.uid)
         );
         
-        const querySnapshot = await getDocs(q);
+        const querySnapshot = await Promise.race([
+          getDocs(q),
+          ordersTimeoutPromise
+        ]).catch(() => {
+          // If still fails, return empty
+          setOrders([]);
+          throw new Error('skip');
+        });
+        
         const fetchedOrders = querySnapshot.docs.map(doc => ({
           id: doc.id,
           ...doc.data()
@@ -232,9 +262,10 @@ export default function AccountPage() {
         setOrders(fetchedOrders);
       }
     } catch (err: any) {
-      console.error('Error fetching orders:', err);
-      console.error('Error code:', err.code);
-      console.error('Error message:', err.message);
+      // Silently handle - just show empty orders
+      if (err.message !== 'skip') {
+        setOrders([]);
+      }
       
       let errorMessage = 'Failed to load orders';
       if (err.code === 'permission-denied') {
@@ -247,6 +278,105 @@ export default function AccountPage() {
       setOrders([]);
     } finally {
       setOrdersLoading(false);
+    }
+  };
+
+  const fetchCustomerReviews = async () => {
+    if (!user) {
+      setReviews([]);
+      return;
+    }
+
+    try {
+      setReviewsLoading(true);
+      
+      // Fetch reviews from customerFeedbacks collection where customerId matches
+      const reviewsRef = collection(db, 'customerFeedbacks');
+      const q = query(
+        reviewsRef,
+        where('customerId', '==', user.uid),
+        orderBy('createdAt', 'desc')
+      );
+      
+      const querySnapshot = await getDocs(q).catch(async (err) => {
+        // If orderBy fails, try without it
+        if (err.code === 'failed-precondition' || err.message?.includes('index')) {
+          const qWithoutOrder = query(
+            reviewsRef,
+            where('customerId', '==', user.uid)
+          );
+          return getDocs(qWithoutOrder);
+        }
+        throw err;
+      });
+      
+      const fetchedReviews = await Promise.all(
+        querySnapshot.docs.map(async (docSnapshot) => {
+          const reviewData = docSnapshot.data();
+          
+          // Fetch provider details
+          let providerInfo = null;
+          if (reviewData.providerId) {
+            try {
+              const providerDoc = await getDoc(doc(db, 'serviceProviders', reviewData.providerId));
+              if (providerDoc.exists()) {
+                const providerData = providerDoc.data();
+                providerInfo = {
+                  id: providerDoc.id,
+                  name: providerData.name || providerData.fullName || 'Service Provider',
+                  profileImage: providerData.profileImage || providerData.profilePicture || null,
+                  rating: providerData.rating || providerData.averageRating || 0,
+                  phone: providerData.phone || null
+                };
+              }
+            } catch (err) {
+              console.error('Error fetching provider:', err);
+            }
+          }
+          
+          // Fetch order details
+          let orderInfo = null;
+          if (reviewData.orderId) {
+            try {
+              const orderDoc = await getDoc(doc(db, 'orders', reviewData.orderId));
+              if (orderDoc.exists()) {
+                const orderData = orderDoc.data();
+                orderInfo = {
+                  id: orderDoc.id,
+                  serviceName: orderData.serviceName || orderData.service?.name || 'Service',
+                  totalAmount: orderData.totalAmount || 0,
+                  status: orderData.status || 'unknown',
+                  createdAt: orderData.createdAt,
+                  completedAt: orderData.completedAt
+                };
+              }
+            } catch (err) {
+              console.error('Error fetching order:', err);
+            }
+          }
+          
+          return {
+            id: docSnapshot.id,
+            ...reviewData,
+            provider: providerInfo,
+            order: orderInfo
+          };
+        })
+      );
+      
+      // Sort by date if orderBy didn't work
+      fetchedReviews.sort((a: any, b: any) => {
+        const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return dateB - dateA;
+      });
+      
+      setReviews(fetchedReviews);
+    } catch (err: any) {
+      console.error('Error fetching reviews:', err);
+      setReviews([]);
+    } finally {
+      setReviewsLoading(false);
     }
   };
 
@@ -323,11 +453,18 @@ export default function AccountPage() {
     }
   }, [user]);
 
+  // Fetch reviews when reviews tab is active
+  useEffect(() => {
+    if (user && activeTab === 'reviews') {
+      fetchCustomerReviews();
+    }
+  }, [user, activeTab]);
+
   // Handle tab parameter from URL
   useEffect(() => {
     const tab = searchParams.get('tab');
-    if (tab && ['profile', 'addresses', 'orders', 'settings'].includes(tab)) {
-      setActiveTab(tab as 'profile' | 'addresses' | 'orders' | 'settings');
+    if (tab && ['profile', 'addresses', 'orders', 'reviews', 'settings'].includes(tab)) {
+      setActiveTab(tab as 'profile' | 'addresses' | 'orders' | 'reviews' | 'settings');
     }
   }, [searchParams]);
 
@@ -984,6 +1121,18 @@ export default function AccountPage() {
                 </button>
 
                 <button
+                  onClick={() => setActiveTab('reviews')}
+                  className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-colors ${
+                    activeTab === 'reviews'
+                      ? 'bg-primary-100 text-primary-700'
+                      : 'text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  <Star className="h-5 w-5" />
+                  <span>Reviews</span>
+                </button>
+
+                <button
                   onClick={() => setActiveTab('settings')}
                   className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-colors ${
                     activeTab === 'settings'
@@ -1582,154 +1731,188 @@ export default function AccountPage() {
                           {orders.map((order) => (
                             <motion.div
                               key={order.id}
+                              id={`order-${order.id}`}
                               initial={{ opacity: 0 }}
                               animate={{ opacity: 1 }}
-                              className="border border-gray-200 rounded-lg p-3 md:p-6 hover:shadow-md transition-shadow"
+                              className="bg-white rounded-lg shadow-md border border-gray-200 overflow-hidden hover:shadow-lg transition-shadow"
                             >
-                              <div className="flex flex-col md:flex-row md:justify-between md:items-start gap-3 mb-4">
-                                <div className="flex-1">
-                                  <div className="flex flex-wrap items-center gap-2 mb-2">
-                                    <h3 className="font-semibold text-base md:text-lg">Order #{order.id.slice(-8)}</h3>
-                                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                                      order.status === 'completed' ? 'bg-green-100 text-green-800' :
-                                      order.status === 'cancelled' ? 'bg-red-100 text-red-800' :
-                                      order.status === 'pending' ? 'bg-yellow-100 text-yellow-800' :
-                                      'bg-blue-100 text-blue-800'
+                              {/* Compact Header */}
+                              <div className="bg-primary-600 px-4 py-2.5 flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-bold text-white text-sm">#{order.id.slice(-8).toUpperCase()}</span>
+                                  <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                                    order.status === 'completed' ? 'bg-green-500 text-white' :
+                                    order.status === 'cancelled' ? 'bg-red-500 text-white' :
+                                    order.status === 'active' ? 'bg-purple-500 text-white' :
+                                    order.status === 'confirmed' ? 'bg-blue-500 text-white' :
+                                    order.status === 'pending' ? 'bg-yellow-500 text-white' :
+                                    'bg-gray-500 text-white'
+                                  }`}>
+                                    {order.status === 'completed' ? 'Completed' :
+                                     order.status === 'cancelled' ? 'Cancelled' :
+                                     order.status === 'active' ? 'Active' :
+                                     order.status === 'confirmed' ? 'Confirmed' :
+                                     order.status === 'pending' ? 'Pending' :
+                                     'Requested'}
+                                  </span>
+                                  {order.payment?.method === 'phonepe' && order.payment?.status && (
+                                    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                                      order.payment?.status === 'completed' ? 'bg-green-500 text-white' :
+                                      order.payment?.status === 'failed' ? 'bg-red-500 text-white' :
+                                      'bg-yellow-500 text-white'
                                     }`}>
-                                      {order.status === 'completed' ? 'Completed' :
-                                       order.status === 'cancelled' ? 'Cancelled' :
-                                       order.status === 'pending' ? 'Payment Pending' :
-                                       'Booking Requested'}
+                                      {order.payment?.status === 'completed' ? 'Paid' :
+                                       order.payment?.status === 'failed' ? 'Failed' :
+                                       'Pending'}
                                     </span>
-                                    {order.payment?.method === 'phonepe' && (
-                                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                                        order.payment?.status === 'completed' ? 'bg-green-100 text-green-800' :
-                                        order.payment?.status === 'failed' ? 'bg-red-100 text-red-800' :
-                                        'bg-yellow-100 text-yellow-800'
-                                      }`}>
-                                        {order.payment?.status === 'completed' ? '✓ Paid' :
-                                         order.payment?.status === 'failed' ? '✗ Payment Failed' :
-                                         '⏳ Payment Pending'}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="flex flex-col md:flex-row md:flex-wrap md:items-center text-xs md:text-sm text-gray-600 gap-2 md:gap-x-4">
-                                    <div className="flex items-center">
-                                      <Clock className="h-3 w-3 md:h-4 md:w-4 mr-1 flex-shrink-0" />
-                                      <span className="truncate">
-                                        Booked: {order.createdAt ? new Date(order.createdAt).toLocaleString('en-US', {
-                                          year: 'numeric',
-                                          month: 'short',
-                                          day: 'numeric',
-                                          hour: '2-digit',
-                                          minute: '2-digit',
-                                          hour12: true
-                                        }) : 'N/A'}
-                                      </span>
-                                    </div>
-                                    {order.scheduling && order.scheduling.date && order.scheduling.time && (
-                                      <div className="flex items-center">
-                                        <Clock className="h-3 w-3 md:h-4 md:w-4 mr-1 flex-shrink-0" />
-                                        <span className="truncate">Service: {order.scheduling.date} at {order.scheduling.time}</span>
-                                      </div>
-                                    )}
-                                  </div>
-                                </div>
-                                <div className="text-left md:text-right">
-                                  <div className="text-xl md:text-2xl font-bold text-gray-900">
-                                    ₹{order.payment?.total?.toLocaleString() || '0'}
-                                  </div>
-                                  <div className="text-xs md:text-sm text-gray-600">
-                                    {order.payment?.method === 'card' ? 'Card' :
-                                     order.payment?.method === 'upi' ? 'UPI' :
-                                     order.payment?.method === 'phonepe' ? 'PhonePe' :
-                                     order.payment?.method === 'cod' ? 'Cash on Delivery' : 'N/A'}
-                                  </div>
-                                  {order.payment?.method === 'phonepe' && (
-                                    <div className={`text-xs md:text-sm font-medium ${
-                                      order.payment?.status === 'completed' ? 'text-green-600' :
-                                      order.payment?.status === 'failed' ? 'text-red-600' :
-                                      'text-yellow-600'
-                                    }`}>
-                                      {order.payment?.status === 'completed' ? 'Payment Verified' :
-                                       order.payment?.status === 'failed' ? 'Payment Failed' :
-                                       'Payment Pending'}
-                                    </div>
                                   )}
+                                </div>
+                                <div className="flex items-center gap-3 text-white">
+                                  <span className="text-sm">
+                                    {order.createdAt ? new Date(order.createdAt).toLocaleDateString('en-US', {
+                                      month: 'short',
+                                      day: 'numeric'
+                                    }) : ''}
+                                  </span>
+                                  {order.scheduling?.date && (
+                                    <span className="text-xs bg-white/20 px-2 py-0.5 rounded">
+                                      📅 {order.scheduling.date} {order.scheduling.time && `• ${order.scheduling.time}`}
+                                    </span>
+                                  )}
+                                  <div className="ml-auto">
+                                    <span className="text-xl font-bold">₹{order.payment?.total?.toLocaleString() || '0'}</span>
+                                    <span className="text-xs ml-1 opacity-80">
+                                      {order.payment?.method === 'card' ? 'Card' :
+                                       order.payment?.method === 'upi' ? 'UPI' :
+                                       order.payment?.method === 'phonepe' ? 'PhonePe' :
+                                       order.payment?.method === 'cod' ? 'COD' : ''}
+                                    </span>
+                                  </div>
                                 </div>
                               </div>
 
-                              {/* Order Items */}
-                              <div className="border-t border-gray-200 pt-3 md:pt-4">
-                                <h4 className="font-medium text-gray-900 mb-2 md:mb-3 text-sm md:text-base">Services</h4>
-                                <div className="space-y-2 md:space-y-3">
+                              {/* Compact Content */}
+                              <div className="p-4 space-y-3">
+                                
+                                {/* Services */}
+                                <div>
+                                  <h4 className="text-sm font-semibold text-gray-700 mb-2 flex items-center gap-1">
+                                    <ShoppingBag className="h-4 w-4" />
+                                    Services
+                                  </h4>
                                   {order.items?.map((item: any, index: number) => (
-                                    <div key={index} className="flex items-center space-x-3 md:space-x-4">
+                                    <div key={index} className="flex gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200 mb-2">
                                       <img
                                         src={item.image || '/placeholder.jpg'}
                                         alt={item.name}
-                                        className="w-12 h-12 md:w-16 md:h-16 rounded-lg object-cover flex-shrink-0"
+                                        className="w-16 h-16 rounded-lg object-cover flex-shrink-0"
                                       />
                                       <div className="flex-1 min-w-0">
-                                        <h5 className="font-medium text-gray-900 text-sm md:text-base truncate">{item.name}</h5>
-                                        <div className="flex flex-wrap items-center gap-2 md:gap-4 text-xs md:text-sm text-gray-600">
+                                        <h5 className="font-semibold text-gray-900 text-sm mb-1">{item.name}</h5>
+                                        <div className="flex items-center gap-3 text-xs text-gray-600">
                                           <span>Qty: {item.quantity}</span>
                                           <span>₹{item.price?.toLocaleString()}</span>
-                                          {item.duration && <span className="hidden sm:inline">{item.duration}</span>}
+                                          {item.duration && <span>{item.duration}</span>}
                                         </div>
                                         {item.addons && item.addons.length > 0 && (
-                                          <div className="mt-1 text-xs text-gray-500 truncate">
-                                            Add-ons: {item.addons.map((addon: any) => addon.name).join(', ')}
+                                          <div className="mt-2 pt-2 border-t border-gray-300">
+                                            <div className="text-xs font-medium text-gray-700 mb-1">Add-ons:</div>
+                                            {item.addons.map((addon: any, addonIndex: number) => (
+                                              <div key={addonIndex} className="flex items-center justify-between text-xs">
+                                                <span className="text-gray-600">• {addon.name}</span>
+                                                {addon.price && <span className="text-primary-600 font-medium">+₹{addon.price}</span>}
+                                              </div>
+                                            ))}
                                           </div>
                                         )}
                                       </div>
                                     </div>
                                   ))}
                                 </div>
-                              </div>
 
-                              {/* Address */}
-                              {order.address && (
-                                <div className="border-t border-gray-200 pt-3 md:pt-4 mt-3 md:mt-4">
-                                  <h4 className="font-medium text-gray-900 mb-2 text-sm md:text-base">Service Address</h4>
-                                  <div className="flex items-start text-xs md:text-sm text-gray-600">
-                                    <MapPin className="h-3 w-3 md:h-4 md:w-4 mr-2 mt-0.5 flex-shrink-0" />
-                                    <div className="min-w-0">
-                                      <p className="font-medium text-gray-900">{order.address.fullName}</p>
-                                      <p>{order.address.phone}</p>
-                                      <p className="break-words">
-                                        {[
-                                          order.address.houseNumber,
-                                          order.address.streetAddress,
-                                          order.address.landmark,
-                                          order.address.city,
-                                          order.address.state,
-                                          order.address.pincode
-                                        ].filter(Boolean).join(', ')}
+                                {/* Address */}
+                                {order.address && (
+                                  <div>
+                                    <h4 className="text-sm font-semibold text-gray-700 mb-2 flex items-center gap-1">
+                                      <MapPin className="h-4 w-4" />
+                                      Address
+                                    </h4>
+                                    <div className="bg-gray-50 rounded-lg p-3 border border-gray-200">
+                                      <p className="font-medium text-gray-900 text-sm">{order.address.fullName}</p>
+                                      <p className="text-xs text-gray-600 mt-0.5">{order.address.phone}</p>
+                                      <p className="text-xs text-gray-600 mt-1">
+                                        {[order.address.houseNumber, order.address.streetAddress, order.address.city, order.address.pincode].filter(Boolean).join(', ')}
                                       </p>
                                     </div>
+                                  </div>
+                                )}
+
+                              {/* Service Provider & Timeline */}
+                              {(order.status === 'confirmed' || order.status === 'active' || order.status === 'completed') && 
+                               (order.providerName || order.providerPhone) && (
+                                <div>
+                                  <h4 className="text-sm font-semibold text-gray-700 mb-2">Service Provider</h4>
+                                  <div className="bg-primary-50 rounded-lg p-3 border border-primary-200">
+                                    <div className="flex items-center gap-2">
+                                      <div className="w-10 h-10 rounded-full bg-primary-600 flex items-center justify-center text-white font-bold text-sm">
+                                        {order.providerName ? order.providerName.charAt(0).toUpperCase() : 'P'}
+                                      </div>
+                                      <div className="flex-1 min-w-0">
+                                        {order.providerName && (
+                                          <p className="font-medium text-gray-900 text-sm">{order.providerName}</p>
+                                        )}
+                                        {order.providerPhone && (
+                                          <p className="text-xs text-gray-600">{order.providerPhone}</p>
+                                        )}
+                                      </div>
+                                    </div>
+                                    
+                                    {/* Compact Timeline */}
+                                    {order.createdAt && (
+                                      <div className="mt-3 pt-3 border-t border-primary-200 space-y-2 text-xs">
+                                        <div className="flex items-center gap-2 text-gray-600">
+                                          <div className="w-2 h-2 rounded-full bg-blue-500"></div>
+                                          <span>Placed: {new Date(order.createdAt).toLocaleDateString('en-US', {month: 'short', day: 'numeric'})}</span>
+                                        </div>
+                                        {(order.acceptedAt || order.confirmedAt) && (
+                                          <div className="flex items-center gap-2 text-gray-600">
+                                            <div className="w-2 h-2 rounded-full bg-indigo-500"></div>
+                                            <span>Confirmed: {new Date((order.acceptedAt || order.confirmedAt)?.toDate ? (order.acceptedAt || order.confirmedAt).toDate() : (order.acceptedAt || order.confirmedAt)).toLocaleDateString('en-US', {month: 'short', day: 'numeric'})}</span>
+                                          </div>
+                                        )}
+                                        {(order.status === 'active' || order.status === 'completed') && (order.startedAt || order.serviceStartTime) && (
+                                          <div className="flex items-center gap-2 text-gray-600">
+                                            <div className="w-2 h-2 rounded-full bg-purple-500"></div>
+                                            <span>Started: {new Date((order.startedAt || order.serviceStartTime)?.toDate ? (order.startedAt || order.serviceStartTime).toDate() : (order.startedAt || order.serviceStartTime)).toLocaleDateString('en-US', {month: 'short', day: 'numeric'})}</span>
+                                          </div>
+                                        )}
+                                        {order.status === 'completed' && (order.completedAt || order.serviceCompletedTime) && (
+                                          <div className="flex items-center gap-2 text-gray-600">
+                                            <div className="w-2 h-2 rounded-full bg-green-500"></div>
+                                            <span>Completed: {new Date((order.completedAt || order.serviceCompletedTime)?.toDate ? (order.completedAt || order.serviceCompletedTime).toDate() : (order.completedAt || order.serviceCompletedTime)).toLocaleDateString('en-US', {month: 'short', day: 'numeric'})}</span>
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
                                   </div>
                                 </div>
                               )}
 
-                              {/* Payment Summary */}
-                              <div className="border-t border-gray-200 pt-4 mt-4">
-                                <div className="flex justify-between text-sm mb-2">
-                                  <span className="text-gray-600">Subtotal</span>
-                                  <span className="text-gray-900">₹{order.payment?.subtotal?.toLocaleString() || '0'}</span>
-                                </div>
-                                <div className="flex justify-between text-sm mb-2">
-                                  <span className="text-gray-600">GST (18%)</span>
-                                  <span className="text-gray-900">₹{order.payment?.tax?.toLocaleString() || '0'}</span>
-                                </div>
-                                <div className="flex justify-between font-semibold text-base border-t pt-2">
-                                  <span>Total</span>
-                                  <span>₹{order.payment?.total?.toLocaleString() || '0'}</span>
+                                {/* Payment */}
+                                <div className="pt-3 border-t border-gray-200">
+                                  <div className="flex items-center justify-between text-sm mb-1">
+                                    <span className="text-gray-600">Subtotal</span>
+                                    <span className="font-medium">₹{order.payment?.subtotal?.toLocaleString() || '0'}</span>
+                                  </div>
+                                  <div className="flex items-center justify-between font-bold text-base">
+                                    <span>Total</span>
+                                    <span className="text-primary-600">₹{order.payment?.total?.toLocaleString() || '0'}</span>
+                                  </div>
                                 </div>
                               </div>
 
                               {/* Action Buttons */}
-                              <div className="border-t border-gray-200 pt-4 mt-4">
+                              <div className="px-4 py-3 bg-gray-50 border-t border-gray-200">
                                 <div className={`grid grid-cols-1 gap-3 ${order.status === 'completed' && !order.feedbackSubmitted ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
                                   {/* Rebook Button */}
                                   <button
@@ -1785,6 +1968,194 @@ export default function AccountPage() {
                                   </button>
                                 </div>
                               )}
+                            </motion.div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+
+                {/* Reviews Tab */}
+                {activeTab === 'reviews' && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="space-y-6"
+                  >
+                    <div className="bg-white rounded-2xl shadow-lg p-4 md:p-8">
+                      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-6">
+                        <h2 className="text-xl md:text-2xl font-semibold">Provider Reviews</h2>
+                        <div className="text-sm text-gray-600">
+                          Total: {reviews.length} review{reviews.length !== 1 ? 's' : ''}
+                        </div>
+                      </div>
+
+                      {reviewsLoading ? (
+                        <div className="flex justify-center items-center h-64">
+                          <LoadingSpinner />
+                        </div>
+                      ) : reviews.length === 0 ? (
+                        <div className="text-center py-12">
+                          <MessageSquare className="h-16 w-16 text-gray-300 mx-auto mb-4" />
+                          <h3 className="text-lg font-medium text-gray-900 mb-2">No reviews yet</h3>
+                          <p className="text-gray-600 mb-6">Service providers will leave feedback here after completing your bookings</p>
+                        </div>
+                      ) : (
+                        <div className="space-y-4">
+                          {reviews.map((review) => (
+                            <motion.div
+                              key={review.id}
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1 }}
+                              className="bg-white rounded-lg shadow-md border border-gray-200 overflow-hidden hover:shadow-lg transition-shadow cursor-pointer"
+                              onClick={() => {
+                                // Navigate to the order in My Bookings
+                                if (review.orderId) {
+                                  setActiveTab('orders');
+                                  // Scroll to order after a brief delay
+                                  setTimeout(() => {
+                                    const orderElement = document.getElementById(`order-${review.orderId}`);
+                                    if (orderElement) {
+                                      orderElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                      orderElement.classList.add('ring-4', 'ring-primary-400', 'ring-opacity-50');
+                                      setTimeout(() => {
+                                        orderElement.classList.remove('ring-4', 'ring-primary-400', 'ring-opacity-50');
+                                      }, 3000);
+                                    }
+                                  }, 100);
+                                }
+                              }}
+                            >
+                              {/* Review Header */}
+                              <div className="bg-gradient-to-r from-purple-600 to-indigo-600 px-4 py-3">
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center gap-3">
+                                    {/* Provider Avatar */}
+                                    <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center overflow-hidden">
+                                      {review.provider?.profileImage ? (
+                                        <img
+                                          src={review.provider.profileImage}
+                                          alt={review.provider.name}
+                                          className="w-full h-full object-cover"
+                                        />
+                                      ) : (
+                                        <User className="h-6 w-6 text-purple-600" />
+                                      )}
+                                    </div>
+                                    <div>
+                                      <p className="text-white font-semibold">
+                                        {review.provider?.name || 'Service Provider'}
+                                      </p>
+                                      <p className="text-purple-100 text-sm">
+                                        {review.order?.serviceName || 'Service'}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  
+                                  {/* Rating */}
+                                  <div className="flex items-center gap-1 bg-white/20 backdrop-blur-sm px-3 py-1.5 rounded-full">
+                                    <Star className="h-5 w-5 text-yellow-300 fill-yellow-300" />
+                                    <span className="text-white font-bold text-lg">
+                                      {review.rating || 0}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Review Content */}
+                              <div className="p-4">
+                                {/* Order Info */}
+                                <div className="flex flex-wrap items-center gap-3 mb-3 text-sm text-gray-600">
+                                  <div className="flex items-center gap-1">
+                                    <ShoppingBag className="h-4 w-4" />
+                                    <span>Order #{review.orderId?.slice(-8).toUpperCase() || 'N/A'}</span>
+                                  </div>
+                                  <div className="flex items-center gap-1">
+                                    <Clock className="h-4 w-4" />
+                                    <span>
+                                      {review.createdAt 
+                                        ? new Date(review.createdAt).toLocaleDateString('en-US', {
+                                            year: 'numeric',
+                                            month: 'short',
+                                            day: 'numeric',
+                                            hour: '2-digit',
+                                            minute: '2-digit'
+                                          })
+                                        : 'N/A'}
+                                    </span>
+                                  </div>
+                                  {review.order?.totalAmount && (
+                                    <div className="flex items-center gap-1">
+                                      <Wallet className="h-4 w-4" />
+                                      <span>₹{review.order.totalAmount}</span>
+                                    </div>
+                                  )}
+                                </div>
+
+                                {/* Feedback Text */}
+                                {review.feedback && (
+                                  <div className="mb-3">
+                                    <p className="text-gray-700 leading-relaxed">
+                                      {review.feedback}
+                                    </p>
+                                  </div>
+                                )}
+
+                                {/* Cooperation Level */}
+                                {review.cooperationLevel && (
+                                  <div className="flex items-center gap-2 mb-3">
+                                    <span className="text-sm text-gray-600">Cooperation:</span>
+                                    <span className={`px-3 py-1 rounded-full text-sm font-medium ${
+                                      review.cooperationLevel === 'excellent' ? 'bg-green-100 text-green-800' :
+                                      review.cooperationLevel === 'good' ? 'bg-blue-100 text-blue-800' :
+                                      review.cooperationLevel === 'average' ? 'bg-yellow-100 text-yellow-800' :
+                                      'bg-gray-100 text-gray-800'
+                                    }`}>
+                                      {review.cooperationLevel.charAt(0).toUpperCase() + review.cooperationLevel.slice(1)}
+                                    </span>
+                                  </div>
+                                )}
+
+                                {/* Provider Contact */}
+                                {review.provider && (
+                                  <div className="pt-3 border-t border-gray-200 flex items-center justify-between">
+                                    <div className="flex items-center gap-2 text-sm text-gray-600">
+                                      {review.provider.phone && (
+                                        <div className="flex items-center gap-1">
+                                          <Phone className="h-4 w-4" />
+                                          <span>{review.provider.phone}</span>
+                                        </div>
+                                      )}
+                                      {review.provider.rating > 0 && (
+                                        <div className="flex items-center gap-1">
+                                          <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
+                                          <span>{review.provider.rating.toFixed(1)}</span>
+                                        </div>
+                                      )}
+                                    </div>
+                                    
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (review.orderId) {
+                                          setActiveTab('orders');
+                                          setTimeout(() => {
+                                            const orderElement = document.getElementById(`order-${review.orderId}`);
+                                            if (orderElement) {
+                                              orderElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                            }
+                                          }, 100);
+                                        }
+                                      }}
+                                      className="text-primary-600 hover:text-primary-700 text-sm font-medium flex items-center gap-1"
+                                    >
+                                      View Order
+                                      <ShoppingBag className="h-4 w-4" />
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
                             </motion.div>
                           ))}
                         </div>
@@ -2035,11 +2406,11 @@ export default function AccountPage() {
       )}
 
       {/* Feedback Modal */}
-      {showFeedbackModal && feedbackOrder && (
-        <FeedbackModal
-          orderId={feedbackOrder.id}
-          serviceId={feedbackOrder.items?.[0]?.id || ''}
-          serviceName={feedbackOrder.items?.[0]?.name || 'Service'}
+      {showFeedbackModal && feedbackOrder && user && (
+        <PlatformFeedbackModal
+          isOpen={showFeedbackModal}
+          order={feedbackOrder}
+          userId={user.uid}
           onClose={() => {
             setShowFeedbackModal(false);
             setFeedbackOrder(null);

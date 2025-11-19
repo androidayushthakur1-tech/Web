@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { collection, getDocs, updateDoc, doc } from 'firebase/firestore';
+import { collection, getDocs, updateDoc, doc, getDoc } from 'firebase/firestore';
 import { db } from '../../../config/firebase';
 import { ShoppingCart, Search, Calendar, DollarSign, User, MapPin, Clock, X, CheckCircle, XCircle, Eye } from 'lucide-react';
 import LoadingSpinner from '../../../components/LoadingSpinner';
@@ -8,10 +8,30 @@ import LoadingSpinner from '../../../components/LoadingSpinner';
 export default function OrdersView() {
   const [loading, setLoading] = useState(true);
   const [orders, setOrders] = useState<any[]>([]);
+  const [serviceProviders, setServiceProviders] = useState<Record<string, any>>({});
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
   const [actionLoading, setActionLoading] = useState(false);
+
+  // Extract basic provider info from selected order (no dependencies on serviceProviders)
+  const providerName = selectedOrder?.providerName || selectedOrder?.serviceProviderName;
+  const providerPhone = selectedOrder?.providerPhone || selectedOrder?.serviceProviderPhone;
+  const providerEmail = selectedOrder?.providerEmail || selectedOrder?.serviceProviderEmail;
+  const providerId = selectedOrder?.acceptedBy || selectedOrder?.serviceProviderId || selectedOrder?.providerId;
+  
+  // Get provider service data (only when needed, not in useMemo to avoid loop)
+  const getProviderServiceData = () => {
+    if (!selectedOrder || !providerId || !serviceProviders[providerId]) return null;
+    
+    const provider = serviceProviders[providerId];
+    if (provider.acceptedServices && Array.isArray(provider.acceptedServices)) {
+      return provider.acceptedServices.find(
+        (service: any) => service.orderId === selectedOrder.id
+      );
+    }
+    return null;
+  };
 
   useEffect(() => {
     loadOrders();
@@ -24,10 +44,17 @@ export default function OrdersView() {
       const snapshot = await getDocs(collection(db, 'orders'));
       console.log('Orders snapshot size:', snapshot.size);
       const ordersData = snapshot.docs.map(doc => {
-        console.log('Order data:', doc.id, doc.data());
+        const data = doc.data();
+        console.log('Order data:', doc.id, data);
+        console.log('Provider fields:', {
+          providerId: data.providerId,
+          serviceProviderId: data.serviceProviderId,
+          providerName: data.providerName,
+          serviceProviderName: data.serviceProviderName
+        });
         return {
           id: doc.id,
-          ...doc.data()
+          ...data
         };
       });
 
@@ -40,6 +67,9 @@ export default function OrdersView() {
 
       console.log('Total orders loaded:', ordersData.length);
       setOrders(ordersData);
+
+      // Fetch service provider details for all orders with provider IDs
+      await loadServiceProviders(ordersData);
     } catch (error) {
       console.error('Error loading orders:', error);
       alert('Failed to load orders: ' + (error as Error).message);
@@ -48,13 +78,79 @@ export default function OrdersView() {
     }
   };
 
-  const updateOrderStatus = async (orderId: string, status: 'placed' | 'pending' | 'confirmed' | 'completed' | 'cancelled') => {
+  const loadServiceProviders = async (ordersData: any[]) => {
+    try {
+      const providerIds = new Set<string>();
+      ordersData.forEach(order => {
+        // Check all possible field names for provider ID
+        const providerId = order.acceptedBy || order.serviceProviderId || order.providerId;
+        if (providerId) {
+          providerIds.add(providerId);
+        }
+      });
+
+      if (providerIds.size === 0) {
+        console.log('No service providers to fetch');
+        return;
+      }
+
+      console.log(`Fetching ${providerIds.size} service providers...`);
+      const providersMap: Record<string, any> = {};
+
+      for (const providerId of Array.from(providerIds)) {
+        try {
+          const providerDoc = await getDoc(doc(db, 'serviceProviders', providerId));
+          if (providerDoc.exists()) {
+            providersMap[providerId] = {
+              id: providerDoc.id,
+              ...providerDoc.data()
+            };
+            console.log(`Loaded provider ${providerId}:`, providersMap[providerId]);
+          } else {
+            console.warn(`Service provider ${providerId} not found`);
+          }
+        } catch (err) {
+          console.error(`Error fetching provider ${providerId}:`, err);
+        }
+      }
+
+      setServiceProviders(providersMap);
+      console.log('Service providers loaded:', Object.keys(providersMap).length);
+    } catch (error) {
+      console.error('Error loading service providers:', error);
+    }
+  };
+
+  const updateOrderStatus = async (orderId: string, status: 'placed' | 'pending' | 'confirmed' | 'active' | 'completed' | 'cancelled' | 'cancelledByUser' | 'cancelledByProvider') => {
     try {
       setActionLoading(true);
-      await updateDoc(doc(db, 'orders', orderId), {
+      const timestamp = new Date().toISOString();
+      const updateData: any = {
         status,
-        updatedAt: new Date().toISOString()
-      });
+        updatedAt: timestamp
+      };
+      
+      // Add status-specific timestamps
+      if (status === 'confirmed') {
+        updateData.confirmedAt = timestamp;
+      } else if (status === 'active') {
+        updateData.activeAt = timestamp;
+      } else if (status === 'completed') {
+        updateData.completedAt = timestamp;
+      } else if (status === 'placed') {
+        updateData.placedAt = timestamp;
+      } else if (status === 'pending') {
+        updateData.pendingAt = timestamp;
+      } else if (status === 'cancelled' || status === 'cancelledByUser' || status === 'cancelledByProvider') {
+        updateData.cancelledAt = timestamp;
+        if (status === 'cancelledByUser') {
+          updateData.cancelledBy = 'user';
+        } else if (status === 'cancelledByProvider') {
+          updateData.cancelledBy = 'provider';
+        }
+      }
+      
+      await updateDoc(doc(db, 'orders', orderId), updateData);
       await loadOrders();
       alert(`Order status updated to ${status}`);
       // Reload the page data to reflect the change
@@ -72,12 +168,28 @@ export default function OrdersView() {
       placed: 'bg-blue-100 text-blue-800',
       pending: 'bg-yellow-100 text-yellow-800',
       confirmed: 'bg-indigo-100 text-indigo-800',
+      active: 'bg-purple-100 text-purple-800',
       completed: 'bg-green-100 text-green-800',
-      cancelled: 'bg-red-100 text-red-800'
+      cancelled: 'bg-red-100 text-red-800',
+      cancelledByUser: 'bg-orange-100 text-orange-800',
+      cancelledByProvider: 'bg-pink-100 text-pink-800'
     };
+    
+    // Better display names
+    const displayNames: Record<string, string> = {
+      placed: 'Placed',
+      pending: 'Pending',
+      confirmed: 'Confirmed',
+      active: 'Active',
+      completed: 'Completed',
+      cancelled: 'Cancelled',
+      cancelledByUser: 'Cancelled by User',
+      cancelledByProvider: 'Cancelled by Provider'
+    };
+    
     return (
       <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${styles[status as keyof typeof styles] || 'bg-gray-100 text-gray-800'}`}>
-        {status.charAt(0).toUpperCase() + status.slice(1)}
+        {displayNames[status] || status.charAt(0).toUpperCase() + status.slice(1)}
       </span>
     );
   };
@@ -207,7 +319,8 @@ export default function OrdersView() {
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Order ID</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Customer</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Service</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Order Date</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Service Date</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Handler</th>
@@ -259,7 +372,35 @@ export default function OrdersView() {
                       </div>
                     </td>
                     <td className="px-6 py-4">
-                      <div className="text-sm text-gray-900">{order.serviceName || order.items?.[0]?.name || 'N/A'}</div>
+                      <div className="space-y-1">
+                        <div className="text-sm font-medium text-gray-900">
+                          {order.serviceName || order.items?.[0]?.name || 'N/A'}
+                        </div>
+                        {(order.serviceCategory || order.category || order.items?.[0]?.category) && (
+                          <div className="text-xs text-gray-500">
+                            {order.serviceCategory || order.category || order.items?.[0]?.category}
+                          </div>
+                        )}
+                        {order.items?.[0] && (
+                          <div className="flex items-center gap-2 text-xs text-gray-600">
+                            {order.items[0].quantity > 1 && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">
+                                ×{order.items[0].quantity}
+                              </span>
+                            )}
+                            {order.items[0].addons && order.items[0].addons.length > 0 && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">
+                                +{order.items[0].addons.length} addon{order.items[0].addons.length > 1 ? 's' : ''}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {order.items && order.items.length > 1 && (
+                          <div className="text-xs text-indigo-600 font-medium">
+                            +{order.items.length - 1} more item{order.items.length > 2 ? 's' : ''}
+                          </div>
+                        )}
+                      </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="text-sm text-gray-900">
@@ -268,6 +409,20 @@ export default function OrdersView() {
                       <div className="text-sm text-gray-500">
                         {order.createdAt ? new Date(order.createdAt).toLocaleTimeString() : ''}
                       </div>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      {order.scheduling && order.scheduling.date && order.scheduling.time ? (
+                        <>
+                          <div className="text-sm text-gray-900 font-medium">
+                            📅 {order.scheduling.date}
+                          </div>
+                          <div className="text-sm text-gray-500">
+                            🕐 {order.scheduling.time}
+                          </div>
+                        </>
+                      ) : (
+                        <div className="text-sm text-gray-400 italic">Not scheduled</div>
+                      )}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="text-sm font-medium text-gray-900">
@@ -279,18 +434,75 @@ export default function OrdersView() {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="text-sm">
-                        {order.serviceProviderId || order.providerId ? (
-                          <div>
-                            <div className="font-medium text-gray-900">
-                              {order.serviceProviderName || order.providerName || 'Provider'}
-                            </div>
-                            <div className="text-xs text-gray-500">
-                              ID: {order.serviceProviderId || order.providerId}
-                            </div>
-                          </div>
-                        ) : (
-                          <span className="text-gray-400 italic">Not assigned</span>
-                        )}
+                        {(() => {
+                          // Check for provider information directly in the order
+                          const providerName = order.providerName || order.serviceProviderName;
+                          const providerPhone = order.providerPhone || order.serviceProviderPhone;
+                          const providerEmail = order.providerEmail || order.serviceProviderEmail;
+                          const providerId = order.serviceProviderId || order.providerId;
+                          
+                          // If we have provider name or phone, show it
+                          if (providerName || providerPhone) {
+                            return (
+                              <div className="space-y-1">
+                                {providerName && (
+                                  <div className="font-medium text-gray-900">
+                                    {providerName}
+                                  </div>
+                                )}
+                                {providerPhone && (
+                                  <div className="text-xs text-gray-500">
+                                    📞 {providerPhone}
+                                  </div>
+                                )}
+                                {providerEmail && (
+                                  <div className="text-xs text-gray-500">
+                                    ✉️ {providerEmail}
+                                  </div>
+                                )}
+                                {providerId && (
+                                  <div 
+                                    className="text-xs bg-blue-50 text-blue-700 font-medium px-2 py-1 rounded border border-blue-200 cursor-pointer hover:bg-blue-100 transition-colors"
+                                    title={`Full Provider ID: ${providerId} (Click to copy)`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      navigator.clipboard.writeText(providerId);
+                                      alert('Provider ID copied: ' + providerId);
+                                    }}
+                                  >
+                                    🆔 {providerId.length > 12 ? providerId.slice(0, 12) + '...' : providerId}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          }
+                          
+                          // Fallback: check if we fetched provider details
+                          if (providerId && serviceProviders[providerId]) {
+                            const provider = serviceProviders[providerId];
+                            return (
+                              <div className="space-y-1">
+                                <div className="font-medium text-gray-900">
+                                  {provider.name || provider.fullName || 'Unknown Provider'}
+                                </div>
+                                <div className="text-xs text-gray-500">
+                                  📞 {provider.phone || provider.phoneNumber || 'N/A'}
+                                </div>
+                                {provider.email && (
+                                  <div className="text-xs text-gray-500">
+                                    ✉️ {provider.email}
+                                  </div>
+                                )}
+                                <div className="text-xs text-blue-600 font-medium">
+                                  ID: {providerId.slice(-8)}
+                                </div>
+                              </div>
+                            );
+                          }
+                          
+                          // No provider assigned
+                          return <span className="text-gray-400 italic">Not assigned</span>;
+                        })()}
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
@@ -392,35 +604,337 @@ export default function OrdersView() {
                     </div>
                   </div>
 
-                  {/* Service Details */}
-                  <div className="bg-gray-50 rounded-lg p-4">
-                    <h3 className="font-semibold text-gray-900 mb-3 flex items-center">
+                  {/* Service Details - Enhanced */}
+                  <div className="bg-gradient-to-br from-gray-50 to-blue-50 rounded-lg p-4 border border-gray-200">
+                    <h3 className="font-semibold text-gray-900 mb-4 flex items-center">
                       <ShoppingCart className="h-5 w-5 mr-2" />
                       Service Details
                     </h3>
-                    <div className="space-y-2 text-sm">
-                      <p><span className="font-medium">Service:</span> {selectedOrder.serviceName || selectedOrder.items?.[0]?.name || 'N/A'}</p>
-                      <p><span className="font-medium">Category:</span> {selectedOrder.category || 'N/A'}</p>
-                      {selectedOrder.description && (
-                        <p><span className="font-medium">Description:</span> {selectedOrder.description}</p>
-                      )}
-                    </div>
+                    
+                    {selectedOrder.items && selectedOrder.items.length > 0 ? (
+                      <div className="space-y-4">
+                        {selectedOrder.items.map((item: any, index: number) => (
+                          <div key={item.id || index} className="bg-white rounded-lg p-4 border border-gray-200 shadow-sm">
+                            {/* Service Header */}
+                            <div className="flex items-start justify-between mb-3 pb-3 border-b border-gray-200">
+                              <div className="flex-1">
+                                <h4 className="font-semibold text-gray-900 text-base">{item.name}</h4>
+                                {(item.category || selectedOrder.serviceCategory || selectedOrder.category) && (
+                                  <p className="text-sm text-gray-600 mt-1">
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                                      {item.category || selectedOrder.serviceCategory || selectedOrder.category}
+                                    </span>
+                                  </p>
+                                )}
+                              </div>
+                              {item.image && (
+                                <img 
+                                  src={item.image} 
+                                  alt={item.name} 
+                                  className="w-16 h-16 object-cover rounded-lg ml-3"
+                                  onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                                />
+                              )}
+                            </div>
+                            
+                            {/* Pricing Details */}
+                            <div className="grid grid-cols-2 gap-3 mb-3">
+                              <div className="bg-green-50 rounded-lg p-3">
+                                <p className="text-xs text-gray-600 mb-1">Base Price</p>
+                                <p className="text-lg font-bold text-green-700">₹{item.price?.toLocaleString() || 0}</p>
+                                {item.originalPrice && item.originalPrice > item.price && (
+                                  <p className="text-xs text-gray-500 line-through">₹{item.originalPrice.toLocaleString()}</p>
+                                )}
+                              </div>
+                              
+                              <div className="bg-blue-50 rounded-lg p-3">
+                                <p className="text-xs text-gray-600 mb-1">Quantity</p>
+                                <p className="text-lg font-bold text-blue-700">×{item.quantity || 1}</p>
+                                <p className="text-xs text-gray-500">People/Units</p>
+                              </div>
+                            </div>
+                            
+                            {/* Duration & Provider */}
+                            <div className="grid grid-cols-2 gap-3 mb-3">
+                              {item.duration && (
+                                <div className="flex items-center gap-2 text-sm">
+                                  <Clock className="h-4 w-4 text-gray-500" />
+                                  <span className="text-gray-700">{item.duration}</span>
+                                </div>
+                              )}
+                              {item.provider && (
+                                <div className="flex items-center gap-2 text-sm">
+                                  <User className="h-4 w-4 text-gray-500" />
+                                  <span className="text-gray-700">{item.provider}</span>
+                                </div>
+                              )}
+                            </div>
+                            
+                            {/* Addons/Extras */}
+                            {item.addons && item.addons.length > 0 && (
+                              <div className="mt-3 pt-3 border-t border-gray-200">
+                                <p className="text-xs font-semibold text-gray-700 mb-2 uppercase tracking-wide">Selected Add-ons</p>
+                                <div className="space-y-2">
+                                  {item.addons.map((addon: any, addonIndex: number) => (
+                                    <div key={addon.id || addonIndex} className="flex items-center justify-between bg-purple-50 rounded-lg p-2">
+                                      <div className="flex items-center gap-2">
+                                        <div className="w-1.5 h-1.5 rounded-full bg-purple-500"></div>
+                                        <span className="text-sm text-gray-800">{addon.name}</span>
+                                        {addon.duration && (
+                                          <span className="text-xs text-gray-500">({addon.duration})</span>
+                                        )}
+                                      </div>
+                                      <span className="text-sm font-semibold text-purple-700">+₹{addon.price?.toLocaleString() || 0}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                            
+                            {/* Item Total Calculation */}
+                            <div className="mt-3 pt-3 border-t-2 border-gray-300 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-lg p-3">
+                              <div className="space-y-1.5">
+                                <div className="flex justify-between text-sm">
+                                  <span className="text-gray-600">Base Amount:</span>
+                                  <span className="text-gray-900">₹{item.price?.toLocaleString() || 0} × {item.quantity || 1}</span>
+                                </div>
+                                
+                                {item.addons && item.addons.length > 0 && (
+                                  <div className="flex justify-between text-sm">
+                                    <span className="text-gray-600">Add-ons Total:</span>
+                                    <span className="text-gray-900">
+                                      +₹{(item.addons.reduce((sum: number, addon: any) => sum + (addon.price || 0), 0) * (item.quantity || 1)).toLocaleString()}
+                                    </span>
+                                  </div>
+                                )}
+                                
+                                <div className="flex justify-between pt-2 border-t border-indigo-300">
+                                  <span className="font-bold text-gray-900">Item Total:</span>
+                                  <span className="font-bold text-indigo-700 text-lg">
+                                    ₹{(
+                                      (item.price || 0) * (item.quantity || 1) + 
+                                      (item.addons?.reduce((sum: number, addon: any) => sum + (addon.price || 0), 0) || 0) * (item.quantity || 1)
+                                    ).toLocaleString()}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                        
+                        {/* Grand Total if multiple items */}
+                        {selectedOrder.items.length > 1 && (
+                          <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-4 border-2 border-green-300">
+                            <div className="flex justify-between items-center">
+                              <span className="text-lg font-bold text-gray-900">Grand Total ({selectedOrder.items.length} items):</span>
+                              <span className="text-2xl font-bold text-green-700">
+                                ₹{selectedOrder.totalAmount || selectedOrder.payment?.total || 0}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      // Fallback for old orders without items array
+                      <div className="space-y-2 text-sm">
+                        {selectedOrder.serviceName && (
+                          <p><span className="font-medium">Service:</span> {selectedOrder.serviceName}</p>
+                        )}
+                        {(selectedOrder.serviceCategory || selectedOrder.category) && (
+                          <p><span className="font-medium">Category:</span> {selectedOrder.serviceCategory || selectedOrder.category}</p>
+                        )}
+                        <p><span className="font-medium">Amount:</span> ₹{selectedOrder.totalAmount || selectedOrder.payment?.total || 0}</p>
+                        {selectedOrder.description && (
+                          <p><span className="font-medium">Description:</span> {selectedOrder.description}</p>
+                        )}
+                      </div>
+                    )}
                   </div>
+
+                  {/* Payment Status & Additional Charges (for active/completed orders) */}
+                  {(selectedOrder.status === 'active' || selectedOrder.status === 'completed') && (
+                    <div className="bg-gradient-to-br from-yellow-50 to-orange-50 rounded-lg p-4 border-2 border-yellow-200">
+                      <h3 className="font-semibold text-gray-900 mb-3 flex items-center">
+                        <DollarSign className="h-5 w-5 mr-2 text-yellow-600" />
+                        Payment & Additional Charges
+                      </h3>
+                      <div className="space-y-3">
+                        {/* Original Amount */}
+                        <div className="flex justify-between items-center pb-2 border-b border-yellow-200">
+                          <span className="text-sm text-gray-600">Original Amount:</span>
+                          <span className="text-base font-semibold text-gray-900">
+                            ₹{selectedOrder.originalAmount || selectedOrder.totalAmount || 0}
+                          </span>
+                        </div>
+                        
+                        {/* Additional Charges */}
+                        {selectedOrder.additionalCharges && selectedOrder.additionalCharges.length > 0 && (
+                          <div className="space-y-2">
+                            <p className="text-sm font-medium text-gray-700">Additional Charges:</p>
+                            {selectedOrder.additionalCharges.map((charge: any, index: number) => (
+                              <div key={index} className="flex justify-between items-center text-sm pl-4">
+                                <span className="text-gray-600">• {charge.description || charge.name}</span>
+                                <span className="font-medium text-gray-900">+₹{charge.amount || 0}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        
+                        {/* New Total */}
+                        {selectedOrder.finalAmount && selectedOrder.finalAmount !== selectedOrder.totalAmount && (
+                          <div className="flex justify-between items-center pt-2 border-t-2 border-yellow-300">
+                            <span className="text-base font-bold text-gray-900">Final Amount:</span>
+                            <span className="text-xl font-bold text-yellow-700">
+                              ₹{selectedOrder.finalAmount}
+                            </span>
+                          </div>
+                        )}
+                        
+                        {/* Payment Status */}
+                        <div className="flex justify-between items-center bg-white rounded-lg p-3 mt-3">
+                          <span className="text-sm font-medium text-gray-700">Payment Status:</span>
+                          {selectedOrder.paymentStatus === 'paid' || selectedOrder.payment?.status === 'paid' ? (
+                            <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800">
+                              <CheckCircle className="h-4 w-4 mr-1" />
+                              Paid
+                            </span>
+                          ) : selectedOrder.paymentStatus === 'pending' || selectedOrder.payment?.status === 'pending' ? (
+                            <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-yellow-100 text-yellow-800">
+                              <Clock className="h-4 w-4 mr-1" />
+                              Pending
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-red-100 text-red-800">
+                              <XCircle className="h-4 w-4 mr-1" />
+                              Unpaid
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Service Provider Information */}
+                  {(() => {
+                    // If we have any provider information, show it
+                    if (providerName || providerPhone || providerEmail || providerId) {
+                      return (
+                        <div className="bg-indigo-50 rounded-lg p-4 border-2 border-indigo-200">
+                          <h3 className="font-semibold text-gray-900 mb-3 flex items-center">
+                            <User className="h-5 w-5 mr-2 text-indigo-600" />
+                            Service Provider Assigned
+                          </h3>
+                          <div className="space-y-2.5 text-sm">
+                            {providerName && (
+                              <p className="text-base"><span className="font-medium">Name:</span> {providerName}</p>
+                            )}
+                            {providerPhone && (
+                              <p className="text-base"><span className="font-medium">Phone:</span> 📞 {providerPhone}</p>
+                            )}
+                            
+                            {/* Provider ID - Simple display like name and phone */}
+                            {providerId && (
+                              <p className="text-base">
+                                <span className="font-medium">ID:</span>{' '}
+                                <span className="font-mono text-indigo-700 font-semibold">
+                                  {providerId}
+                                </span>
+                              </p>
+                            )}
+                            
+                            {providerEmail && (
+                              <p><span className="font-medium">Email:</span> ✉️ {providerEmail}</p>
+                            )}
+                            
+                            {/* Additional provider details - only show if exist */}
+                            {providerId && serviceProviders[providerId] && (
+                              <>
+                                {serviceProviders[providerId].specialization && (
+                                  <p className="text-sm mt-2">
+                                    <span className="font-medium">Specialization:</span>{' '}
+                                    {serviceProviders[providerId].specialization}
+                                  </p>
+                                )}
+                                {serviceProviders[providerId].rating && serviceProviders[providerId].rating > 0 && (
+                                  <p className="text-sm mt-2">
+                                    <span className="font-medium">Rating:</span> ⭐{' '}
+                                    {serviceProviders[providerId].rating.toFixed(1)}{' '}
+                                    ({serviceProviders[providerId].totalReviews || 0} reviews)
+                                  </p>
+                                )}
+                                {serviceProviders[providerId].completedJobs && serviceProviders[providerId].completedJobs > 0 && (
+                                  <p className="text-sm mt-2">
+                                    <span className="font-medium">Completed Jobs:</span>{' '}
+                                    {serviceProviders[providerId].completedJobs}
+                                  </p>
+                                )}
+                              </>
+                            )}
+                            
+                            {/* Show status indicator based on order status */}
+                            {selectedOrder.status === 'confirmed' && (
+                              <div className="mt-3 pt-3 border-t border-indigo-300">
+                                <p className="text-indigo-700 font-medium flex items-center">
+                                  <CheckCircle className="h-4 w-4 mr-2" />
+                                  Provider has confirmed this service
+                                </p>
+                              </div>
+                            )}
+                            {selectedOrder.status === 'completed' && (
+                              <div className="mt-3 pt-3 border-t border-green-300 bg-green-50 -mx-4 -mb-4 p-4 rounded-b-lg">
+                                <p className="text-green-700 font-medium flex items-center">
+                                  <CheckCircle className="h-4 w-4 mr-2" />
+                                  Service completed by this provider
+                                </p>
+                              </div>
+                            )}
+                            {(selectedOrder.status === 'pending' || selectedOrder.status === 'placed') && providerId && (
+                              <div className="mt-3 pt-3 border-t border-indigo-300">
+                                <p className="text-amber-600 font-medium flex items-center">
+                                  <Clock className="h-4 w-4 mr-2" />
+                                  Awaiting provider confirmation
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    }
+                    
+                    return (
+                      <div className="bg-yellow-50 rounded-lg p-4 border-2 border-yellow-200">
+                        <h3 className="font-semibold text-gray-900 mb-2 flex items-center">
+                          <User className="h-5 w-5 mr-2 text-yellow-600" />
+                          Service Provider
+                        </h3>
+                        <p className="text-sm text-gray-600">
+                          ⚠️ No service provider has been assigned to this order yet.
+                        </p>
+                      </div>
+                    );
+                  })()}
 
                   {/* Booking Details */}
                   <div className="grid grid-cols-2 gap-4">
                     <div className="bg-green-50 rounded-lg p-4">
                       <h3 className="font-semibold text-gray-900 mb-2 flex items-center">
                         <Calendar className="h-4 w-4 mr-2" />
-                        Date & Time
+                        Scheduled Date & Time
                       </h3>
-                      <p className="text-sm">
-                        {selectedOrder.bookingDate 
-                          ? new Date(selectedOrder.bookingDate).toLocaleString() 
-                          : selectedOrder.scheduledDate 
-                            ? new Date(selectedOrder.scheduledDate).toLocaleString()
-                            : 'Not scheduled'}
-                      </p>
+                      <div className="text-sm space-y-1">
+                        {selectedOrder.scheduling ? (
+                          <>
+                            <p className="font-medium text-gray-900">
+                              📅 {selectedOrder.scheduling.date || 'Date not set'}
+                            </p>
+                            <p className="font-medium text-gray-900">
+                              🕐 {selectedOrder.scheduling.time || 'Time not set'}
+                            </p>
+                          </>
+                        ) : (
+                          <p className="text-gray-600 italic">Not scheduled yet</p>
+                        )}
+                      </div>
                     </div>
                     <div className="bg-purple-50 rounded-lg p-4">
                       <h3 className="font-semibold text-gray-900 mb-2 flex items-center">
@@ -458,92 +972,338 @@ export default function OrdersView() {
                     </div>
                   )}
 
-                  {/* Timeline */}
-                  <div className="bg-gray-50 rounded-lg p-4">
+                  {/* Timeline with Status Timestamps */}
+                  <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-lg p-4 border border-indigo-200">
                     <h3 className="font-semibold text-gray-900 mb-3 flex items-center">
                       <Clock className="h-5 w-5 mr-2" />
-                      Timeline
+                      Order Timeline & Status History
                     </h3>
-                    <div className="space-y-2 text-sm">
-                      <p><span className="font-medium">Created:</span> {selectedOrder.createdAt ? new Date(selectedOrder.createdAt).toLocaleString() : 'N/A'}</p>
-                      {selectedOrder.updatedAt && (
-                        <p><span className="font-medium">Last Updated:</span> {new Date(selectedOrder.updatedAt).toLocaleString()}</p>
-                      )}
+                    <div className="space-y-3">
+                      {/* Helper function to safely format date */}
+                      {(() => {
+                        const formatDate = (dateValue: any) => {
+                          if (!dateValue) return null;
+                          try {
+                            let date;
+                            
+                            // Handle Firebase Timestamp objects
+                            if (dateValue?.toDate && typeof dateValue.toDate === 'function') {
+                              date = dateValue.toDate();
+                            } 
+                            // Handle Firestore Timestamp with seconds
+                            else if (dateValue?.seconds) {
+                              date = new Date(dateValue.seconds * 1000);
+                            }
+                            // Handle regular date string or number
+                            else {
+                              date = new Date(dateValue);
+                            }
+                            
+                            if (isNaN(date.getTime())) return null;
+                            
+                            return date.toLocaleString('en-IN', {
+                              dateStyle: 'medium',
+                              timeStyle: 'short'
+                            });
+                          } catch (error) {
+                            return null;
+                          }
+                        };
+
+                        // Get provider service data
+                        const providerServiceData = getProviderServiceData();
+                        
+                        // Timeline debug logs (commented to prevent spam)
+                        // console.log('=== TIMELINE DEBUG ===');
+                        // console.log('Provider service data:', providerServiceData);
+                        
+                        // Use provider service data timestamps if available, otherwise use order timestamps
+                        const createdDate = formatDate(selectedOrder.createdAt);
+                        const placedDate = formatDate(selectedOrder.placedAt);
+                        const pendingDate = formatDate(selectedOrder.pendingAt);
+                        
+                        // For confirmed/active/completed, prefer provider's timestamps if available
+                        // Use actual Firebase field names
+                        const confirmedDate = formatDate(
+                          providerServiceData?.acceptedAt || 
+                          providerServiceData?.confirmedAt || 
+                          selectedOrder.acceptedAt ||  // Firebase field
+                          selectedOrder.confirmedAt ||
+                          // If order is confirmed, active, or completed - it must have been confirmed
+                          (['confirmed', 'active', 'completed'].includes(selectedOrder.status) && selectedOrder.updatedAt)
+                        );
+                        
+                        const activeDate = formatDate(
+                          providerServiceData?.startedAt || 
+                          providerServiceData?.activeAt || 
+                          selectedOrder.startedAt ||  // Firebase field
+                          selectedOrder.serviceStartTime ||  // Firebase field (your screenshot)
+                          selectedOrder.activeAt ||
+                          // If order is active or completed - it must have been active
+                          (['active', 'completed'].includes(selectedOrder.status) && selectedOrder.updatedAt)
+                        );
+                        
+                        const completedDate = formatDate(
+                          providerServiceData?.completedAt || 
+                          selectedOrder.completedAt ||  // Firebase field (your screenshot)
+                          selectedOrder.serviceCompletedTime ||  // Alternative field name
+                          // Only show updatedAt if status is explicitly completed
+                          (selectedOrder.status === 'completed' && selectedOrder.updatedAt)
+                        );
+                        
+                        const cancelledDate = formatDate(
+                          selectedOrder.cancelledAt ||
+                          ((selectedOrder.status === 'cancelled' || 
+                            selectedOrder.status === 'cancelledByUser' || 
+                            selectedOrder.status === 'cancelledByProvider') && selectedOrder.updatedAt)
+                        );
+                        
+                        const updatedDate = formatDate(selectedOrder.updatedAt);
+                        
+                        // Formatted dates log (commented)
+                        // console.log('Formatted dates:', { createdDate, confirmedDate, activeDate, completedDate });
+
+                        return (
+                          <>
+                            {/* Created */}
+                            {createdDate && (
+                              <div className="flex items-start gap-3 pb-3 border-b border-indigo-200">
+                                <div className="w-2 h-2 rounded-full bg-blue-500 mt-1.5"></div>
+                                <div className="flex-1">
+                                  <p className="font-medium text-gray-900">Order Created</p>
+                                  <p className="text-sm text-gray-600">{createdDate}</p>
+                                </div>
+                              </div>
+                            )}
+                            
+                            {/* Placed */}
+                            {placedDate && (
+                              <div className="flex items-start gap-3 pb-3 border-b border-indigo-200">
+                                <div className="w-2 h-2 rounded-full bg-blue-600 mt-1.5"></div>
+                                <div className="flex-1">
+                                  <p className="font-medium text-gray-900">Order Placed</p>
+                                  <p className="text-sm text-gray-600">{placedDate}</p>
+                                </div>
+                              </div>
+                            )}
+                            
+                            {/* Pending */}
+                            {pendingDate && (
+                              <div className="flex items-start gap-3 pb-3 border-b border-indigo-200">
+                                <div className="w-2 h-2 rounded-full bg-yellow-500 mt-1.5"></div>
+                                <div className="flex-1">
+                                  <p className="font-medium text-gray-900">Marked as Pending</p>
+                                  <p className="text-sm text-gray-600">{pendingDate}</p>
+                                </div>
+                              </div>
+                            )}
+                            
+                            {/* Confirmed */}
+                            {confirmedDate && (
+                              <div className="flex items-start gap-3 pb-3 border-b border-indigo-200">
+                                <div className="w-2 h-2 rounded-full bg-indigo-600 mt-1.5"></div>
+                                <div className="flex-1">
+                                  <p className="font-medium text-indigo-700">Order Confirmed</p>
+                                  <p className="text-sm text-gray-600">{confirmedDate}</p>
+                                </div>
+                              </div>
+                            )}
+                            
+                            {/* Active (Service Started) */}
+                            {activeDate && (
+                              <div className="flex items-start gap-3 pb-3 border-b border-purple-200">
+                                <div className="w-2 h-2 rounded-full bg-purple-600 mt-1.5"></div>
+                                <div className="flex-1">
+                                  <p className="font-medium text-purple-700">Order Active</p>
+                                  <p className="text-sm text-purple-600">{activeDate}</p>
+                                </div>
+                              </div>
+                            )}
+                            
+                            {/* Completed */}
+                            {completedDate && (
+                              <div className="flex items-start gap-3 pb-3 border-b border-green-200">
+                                <div className="w-2 h-2 rounded-full bg-green-600 mt-1.5"></div>
+                                <div className="flex-1">
+                                  <p className="font-medium text-green-700">Order Completed</p>
+                                  <p className="text-sm text-green-600">{completedDate}</p>
+                                </div>
+                              </div>
+                            )}
+                            
+                            {/* Cancelled */}
+                            {cancelledDate && (
+                              <div className="flex items-start gap-3 pb-3 border-b border-red-200">
+                                <div className="w-2 h-2 rounded-full bg-red-600 mt-1.5"></div>
+                                <div className="flex-1">
+                                  <p className="font-medium text-red-700">
+                                    Order Cancelled
+                                    {selectedOrder.cancelledBy && (
+                                      <span className="ml-2 text-xs bg-red-100 px-2 py-0.5 rounded">
+                                        by {selectedOrder.cancelledBy === 'user' ? 'Customer' : 'Service Provider'}
+                                      </span>
+                                    )}
+                                  </p>
+                                  <p className="text-sm text-red-600">{cancelledDate}</p>
+                                </div>
+                              </div>
+                            )}
+                            
+                            {/* Last Updated */}
+                            {updatedDate && selectedOrder.updatedAt !== selectedOrder.createdAt && (
+                              <div className="flex items-start gap-3">
+                                <div className="w-2 h-2 rounded-full bg-gray-400 mt-1.5"></div>
+                                <div className="flex-1">
+                                  <p className="font-medium text-gray-700">Last Updated</p>
+                                  <p className="text-sm text-gray-600">{updatedDate}</p>
+                                </div>
+                              </div>
+                            )}
+                            
+                            {/* Show message if no timestamps */}
+                            {!createdDate && !placedDate && !pendingDate && !confirmedDate && !activeDate && !completedDate && !cancelledDate && (
+                              <div className="text-center py-4 bg-yellow-50 rounded-lg border border-yellow-200">
+                                <p className="text-gray-700 text-sm font-medium">⚠️ No timeline data available</p>
+                                <p className="text-xs text-gray-600 mt-2">
+                                  Order status: <span className="font-semibold text-indigo-600">{selectedOrder.status}</span>
+                                </p>
+                                <p className="text-xs text-gray-500 mt-1">
+                                  Check browser console for debugging info
+                                </p>
+                                <p className="text-xs text-gray-400 mt-2 italic">
+                                  Timestamps will appear when order status changes
+                                </p>
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
 
-                  {/* Action Buttons */}
+                  {/* Action Buttons - Smart Status Flow */}
                   <div className="space-y-4 pt-6 border-t border-gray-200">
-                    {/* Status Update Dropdown */}
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                      <label className="block text-sm font-medium text-gray-700 mb-3">
                         Change Order Status
                       </label>
-                      <div className="grid grid-cols-2 gap-2">
-                        {selectedOrder.status !== 'placed' && (
-                          <button
-                            onClick={() => {
-                              updateOrderStatus(selectedOrder.id, 'placed');
-                              setSelectedOrder(null);
-                            }}
-                            disabled={actionLoading}
-                            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium disabled:opacity-50 transition-colors text-sm"
-                          >
-                            Mark as Placed
-                          </button>
+                      
+                      {/* Show appropriate buttons based on current status */}
+                      <div className="space-y-3">
+                        {/* For Placed orders - can move to Pending or Confirm */}
+                        {selectedOrder.status === 'placed' && (
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              onClick={() => {
+                                updateOrderStatus(selectedOrder.id, 'pending');
+                                setSelectedOrder(null);
+                              }}
+                              disabled={actionLoading}
+                              className="px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 font-medium disabled:opacity-50 transition-colors text-sm"
+                            >
+                              Mark as Pending
+                            </button>
+                            <button
+                              onClick={() => {
+                                updateOrderStatus(selectedOrder.id, 'confirmed');
+                                setSelectedOrder(null);
+                              }}
+                              disabled={actionLoading}
+                              className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium disabled:opacity-50 transition-colors text-sm"
+                            >
+                              <CheckCircle className="h-4 w-4 inline mr-1" />
+                              Confirm Order
+                            </button>
+                          </div>
                         )}
-                        {selectedOrder.status !== 'pending' && (
-                          <button
-                            onClick={() => {
-                              updateOrderStatus(selectedOrder.id, 'pending');
-                              setSelectedOrder(null);
-                            }}
-                            disabled={actionLoading}
-                            className="px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 font-medium disabled:opacity-50 transition-colors text-sm"
-                          >
-                            Mark as Pending
-                          </button>
-                        )}
-                        {selectedOrder.status !== 'confirmed' && (
+                        
+                        {/* For Pending orders - can Confirm */}
+                        {selectedOrder.status === 'pending' && (
                           <button
                             onClick={() => {
                               updateOrderStatus(selectedOrder.id, 'confirmed');
                               setSelectedOrder(null);
                             }}
                             disabled={actionLoading}
-                            className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium disabled:opacity-50 transition-colors text-sm"
+                            className="w-full px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium disabled:opacity-50 transition-colors text-sm"
                           >
                             <CheckCircle className="h-4 w-4 inline mr-1" />
                             Confirm Order
                           </button>
                         )}
-                        {selectedOrder.status !== 'completed' && selectedOrder.status !== 'cancelled' && (
+                        
+                        {/* For Confirmed orders - can mark Active */}
+                        {selectedOrder.status === 'confirmed' && (
+                          <button
+                            onClick={() => {
+                              updateOrderStatus(selectedOrder.id, 'active');
+                              setSelectedOrder(null);
+                            }}
+                            disabled={actionLoading}
+                            className="w-full px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 font-medium disabled:opacity-50 transition-colors text-sm"
+                          >
+                            Mark as Active (Service Started)
+                          </button>
+                        )}
+                        
+                        {/* For Active orders - can Complete */}
+                        {selectedOrder.status === 'active' && (
                           <button
                             onClick={() => {
                               updateOrderStatus(selectedOrder.id, 'completed');
                               setSelectedOrder(null);
                             }}
                             disabled={actionLoading}
-                            className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 font-medium disabled:opacity-50 transition-colors text-sm"
+                            className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 font-medium disabled:opacity-50 transition-colors text-sm"
                           >
                             <CheckCircle className="h-4 w-4 inline mr-1" />
-                            Mark Completed
+                            Mark as Completed
                           </button>
                         )}
-                        {selectedOrder.status !== 'cancelled' && (
-                          <button
-                            onClick={() => {
-                              if (confirm('Are you sure you want to cancel this order?')) {
-                                updateOrderStatus(selectedOrder.id, 'cancelled');
-                                setSelectedOrder(null);
-                              }
-                            }}
-                            disabled={actionLoading}
-                            className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 font-medium disabled:opacity-50 transition-colors text-sm"
-                          >
-                            <XCircle className="h-4 w-4 inline mr-1" />
-                            Cancel Order
-                          </button>
+                        
+                        {/* Cancellation Options (only for non-completed/cancelled orders) */}
+                        {!['completed', 'cancelled', 'cancelledByUser', 'cancelledByProvider'].includes(selectedOrder.status) && (
+                          <div className="pt-3 border-t border-gray-200">
+                            <p className="text-xs text-gray-600 mb-2">Cancellation Options:</p>
+                            <div className="grid grid-cols-2 gap-2">
+                              <button
+                                onClick={() => {
+                                  if (confirm('Cancel order on behalf of user?')) {
+                                    updateOrderStatus(selectedOrder.id, 'cancelledByUser');
+                                    setSelectedOrder(null);
+                                  }
+                                }}
+                                disabled={actionLoading}
+                                className="px-3 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 font-medium disabled:opacity-50 transition-colors text-xs"
+                              >
+                                <XCircle className="h-3 w-3 inline mr-1" />
+                                User Cancelled
+                              </button>
+                              <button
+                                onClick={() => {
+                                  if (confirm('Cancel order on behalf of service provider?')) {
+                                    updateOrderStatus(selectedOrder.id, 'cancelledByProvider');
+                                    setSelectedOrder(null);
+                                  }
+                                }}
+                                disabled={actionLoading}
+                                className="px-3 py-2 bg-pink-600 text-white rounded-lg hover:bg-pink-700 font-medium disabled:opacity-50 transition-colors text-xs"
+                              >
+                                <XCircle className="h-3 w-3 inline mr-1" />
+                                Provider Cancelled
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                        
+                        {/* For completed/cancelled orders - show status message */}
+                        {['completed', 'cancelled', 'cancelledByUser', 'cancelledByProvider'].includes(selectedOrder.status) && (
+                          <div className="bg-gray-50 rounded-lg p-4 text-center">
+                            <p className="text-sm text-gray-600">
+                              {selectedOrder.status === 'completed' ? '✅ Order has been completed' : '❌ Order has been cancelled'}
+                            </p>
+                            <p className="text-xs text-gray-500 mt-1">No further status changes available</p>
+                          </div>
                         )}
                       </div>
                     </div>

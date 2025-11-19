@@ -17,6 +17,12 @@ import { auth, db } from '../config/firebase';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { requestNotificationPermission, initializeFCM } from '../utils/fcmService';
 import LoadingSpinner from '../components/LoadingSpinner';
+import { 
+  getDocumentWithRetry, 
+  setDocumentWithRetry,
+  getDocRef 
+} from '../utils/firestoreOperations';
+import { getFirebaseErrorMessage } from '../utils/offlineHandler';
 
 interface AuthContextType {
   user: User | null;
@@ -51,7 +57,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  console.log('🔐 [AuthProvider] Initializing... loading=', loading, 'user=', user?.email || 'none');
+
   useEffect(() => {
+    console.log('🔐 [AuthProvider] useEffect fired - setting up auth listener');
     // Initialize FCM on app load
     initializeFCM();
     
@@ -64,22 +73,29 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
         try {
           if (user) {
-            const userDocRef = doc(db, 'users', user.uid);
-            const userDoc = await getDoc(userDocRef);
-            
-            if (!userDoc.exists()) {
-              await setDoc(userDocRef, {
-                uid: user.uid,
-                email: user.email,
-                fullName: user.displayName || '',
-                phoneNumber: user.phoneNumber || '',
-                createdAt: new Date().toISOString(),
-                updatedAt: new Date().toISOString(),
-                isEmailVerified: user.emailVerified,
-                lastLogin: new Date().toISOString(),
-                role: 'user',
-                addresses: []
-              });
+            // Use retry-enabled function for Firestore operations
+            try {
+              const userDocRef = getDocRef(db, 'users', user.uid);
+              const userDoc = await getDocumentWithRetry(userDocRef);
+              
+              if (!userDoc.exists()) {
+                await setDocumentWithRetry(userDocRef, {
+                  uid: user.uid,
+                  email: user.email,
+                  fullName: user.displayName || '',
+                  phoneNumber: user.phoneNumber || '',
+                  createdAt: new Date().toISOString(),
+                  updatedAt: new Date().toISOString(),
+                  isEmailVerified: user.emailVerified,
+                  lastLogin: new Date().toISOString(),
+                  role: 'user',
+                  addresses: []
+                });
+              }
+            } catch (firestoreError) {
+              // If Firestore fails (offline), still set the user
+              console.warn('⚠ Firestore unavailable, user data will sync when online');
+              // Don't throw - allow user to continue
             }
             
             // Request notification permission after successful login
@@ -88,16 +104,17 @@ export function AuthProvider({ children }: AuthProviderProps) {
               try {
                 await requestNotificationPermission(user.uid);
               } catch (fcmError) {
-                console.error('Failed to setup push notifications:', fcmError);
+                console.warn('⚠ Push notifications unavailable:', fcmError instanceof Error ? fcmError.message : 'Unknown error');
                 // Don't block login if FCM fails
               }
             }, 2000);
           }
           setUser(user);
         } catch (err) {
-          console.error('Error handling auth state change:', err);
+          const errorMessage = getFirebaseErrorMessage(err);
+          console.error('❌ Auth state change error:', errorMessage);
           if (isSubscribed) {
-            setError(err instanceof Error ? err.message : 'An error occurred');
+            setError(errorMessage);
           }
         } finally {
           if (isSubscribed) {
@@ -106,9 +123,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
         }
       },
       (error) => {
-        console.error('Auth state change error:', error);
+        const errorMessage = getFirebaseErrorMessage(error);
+        console.error('❌ Auth state error:', errorMessage);
         if (isSubscribed) {
-          setError(error.message);
+          setError(errorMessage);
           setLoading(false);
         }
       }

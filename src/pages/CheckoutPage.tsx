@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { CreditCard, Clock, Shield, CheckCircle, Save, Smartphone, X, MapPin, AlertCircle } from 'lucide-react';
-import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, limit, increment } from 'firebase/firestore';
 
 // Firebase/Auth
 import { db } from '../firebase/config';
@@ -23,6 +23,12 @@ import PhonePeService from '../utils/phonepeService';
 
 // Order ID Generator
 import { generateSequentialOrderId } from '../utils/orderIdGenerator';
+
+// Rate Limiter
+import { checkRateLimit, getDeviceFingerprint } from '../utils/rateLimiter';
+
+// Analytics
+import { trackBeginCheckout, trackCheckoutStep, trackPurchase, trackPromoCode } from '../utils/analytics';
 
 // Basic types
 type PaymentMethod = 'card' | 'upi' | 'cod' | 'phonepe';
@@ -176,16 +182,9 @@ function CheckoutPage() {
   
   // Promo code state
   const [promoCode, setPromoCode] = useState('');
-  const [appliedPromo, setAppliedPromo] = useState<{ code: string; discount: number } | null>(null);
+  const [appliedPromo, setAppliedPromo] = useState<{ code: string; discount: number; type?: string } | null>(null);
   const [promoError, setPromoError] = useState('');
-  
-  // Available promo codes
-  const promoCodes = {
-    'RAPS10': { discount: 10, type: 'percentage' as const },
-    'RAPS50': { discount: 50, type: 'flat' as const },
-    'WELCOME': { discount: 15, type: 'percentage' as const },
-    'FIRST100': { discount: 100, type: 'flat' as const },
-  };
+  const [validPromoCode, setValidPromoCode] = useState<any>(null);
   
   // Form data state
   const [formData, setFormData] = useState<FormData>({
@@ -232,7 +231,7 @@ function CheckoutPage() {
   
   // Apply promo code discount
   if (appliedPromo) {
-    if (appliedPromo.discount <= 100 && appliedPromo.discount > 0) {
+    if (appliedPromo.type === 'percentage') {
       // Percentage discount
       discount = Math.round(subtotal * (appliedPromo.discount / 100));
     } else {
@@ -306,6 +305,25 @@ function CheckoutPage() {
     fetchUserDetails();
   }, [auth.user, auth.loading, navigate]);
 
+  // Track checkout initiation
+  useEffect(() => {
+    if (cart.cartItems.length > 0 && step === 1) {
+      trackBeginCheckout(subtotal, cart.cartItems.length);
+    }
+  }, []); // Only on mount
+
+  // Track checkout step progression
+  useEffect(() => {
+    const stepNames = {
+      1: 'Shipping Information',
+      2: 'Date & Time Selection',
+      3: 'Payment Details'
+    };
+    if (stepNames[step]) {
+      trackCheckoutStep(step, stepNames[step]);
+    }
+  }, [step]);
+
   // Populate date and time from cart items (only on initial load)
   useEffect(() => {
     console.log('Cart items in checkout:', cart.cartItems);
@@ -357,25 +375,95 @@ function CheckoutPage() {
     setShowToast(true);
   };
 
-  // Handle promo code application
-  const handleApplyPromo = () => {
-    const code = promoCode.toUpperCase();
-    const promo = promoCodes[code as keyof typeof promoCodes];
+  // Handle promo code application - database-driven
+  const handleApplyPromo = async () => {
+    const code = promoCode.toUpperCase().trim();
     
-    if (promo) {
-      let discountAmount = 0;
-      if (promo.type === 'percentage') {
-        discountAmount = promo.discount;
-      } else {
-        discountAmount = promo.discount;
+    if (!code) {
+      setPromoError('Please enter a promo code');
+      return;
+    }
+    
+    // Rate limiting check for promo code validation
+    const userId = auth.user?.uid || getDeviceFingerprint();
+    const rateLimitCheck = checkRateLimit(userId, 'PROMO_CODE_CHECK');
+    if (!rateLimitCheck.allowed) {
+      setPromoError(rateLimitCheck.message || 'Too many attempts');
+      showToastMessage(rateLimitCheck.message || 'Too many promo code attempts', 'error');
+      return;
+    }
+    
+    // Calculate current subtotal for validation
+    const currentSubtotal = calculateTotals(cart.cartItems).subtotal;
+    
+    try {
+      // Query Firestore for the promo code
+      const promoQuery = query(
+        collection(db, 'promoCodes'),
+        where('code', '==', code),
+        where('isActive', '==', true)
+      );
+      
+      const promoSnapshot = await getDocs(promoQuery);
+      
+      if (promoSnapshot.empty) {
+        setPromoError('Invalid or expired promo code');
+        showToastMessage('Invalid promo code', 'error');
+        return;
       }
       
-      setAppliedPromo({ code, discount: promo.discount });
+      const promoDoc = promoSnapshot.docs[0];
+      const promoData = promoDoc.data();
+      
+      // Check if promo code has expired
+      const now = new Date();
+      const expiryDate = promoData.expiryDate ? new Date(promoData.expiryDate) : null;
+      
+      if (expiryDate && expiryDate < now) {
+        setPromoError('This promo code has expired');
+        showToastMessage('Promo code expired', 'error');
+        return;
+      }
+      
+      // Check usage limit
+      if (promoData.usageLimit && promoData.usedCount >= promoData.usageLimit) {
+        setPromoError('This promo code has reached its usage limit');
+        showToastMessage('Promo code limit reached', 'error');
+        return;
+      }
+      
+      // Check minimum order value
+      if (promoData.minOrderValue && currentSubtotal < promoData.minOrderValue) {
+        setPromoError(`Minimum order value ₹${promoData.minOrderValue} required`);
+        showToastMessage(`Minimum order ₹${promoData.minOrderValue} required`, 'error');
+        return;
+      }
+      
+      // Apply promo code
+      setValidPromoCode({ id: promoDoc.id, ...promoData });
+      setAppliedPromo({ 
+        code, 
+        discount: promoData.discountValue,
+        type: promoData.discountType 
+      });
       setPromoError('');
-      showToastMessage(`Promo code "${code}" applied successfully!`, 'success');
-    } else {
-      setPromoError('Invalid promo code');
-      showToastMessage('Invalid promo code', 'error');
+      
+      // Calculate discount amount for tracking
+      const discountAmount = promoData.discountType === 'percentage' 
+        ? Math.round(currentSubtotal * (promoData.discountValue / 100))
+        : promoData.discountValue;
+      
+      // Track successful promo code application
+      trackPromoCode(code, true, discountAmount);
+      
+      showToastMessage(`Promo code "${code}" applied! Save ₹${promoData.discountType === 'percentage' ? `${promoData.discountValue}%` : promoData.discountValue}`, 'success');
+    } catch (error) {
+      console.error('Error applying promo code:', error);
+      setPromoError('Failed to apply promo code');
+      showToastMessage('Error applying promo code', 'error');
+      
+      // Track failed promo code attempt
+      trackPromoCode(code, false);
     }
   };
 
@@ -519,6 +607,10 @@ function CheckoutPage() {
           status: 'pending', // Will be updated after payment verification
           subtotal,
           total,
+          ...(appliedPromo && {
+            promoCode: appliedPromo.code,
+            discount: discount
+          })
         },
         status: 'pending', // Will be updated to 'placed' after payment success
         createdAt: new Date().toISOString(),
@@ -619,6 +711,13 @@ function CheckoutPage() {
       return;
     }
 
+    // Rate limiting check
+    const rateLimitCheck = checkRateLimit(auth.user.uid, 'ORDER_PLACEMENT');
+    if (!rateLimitCheck.allowed) {
+      showToastMessage(rateLimitCheck.message || 'Too many order attempts. Please wait.', 'error');
+      return;
+    }
+
     // If PhonePe payment, initiate payment first
     // Note: PhonePe Cloud Function will create the order, so we don't create it here
     if (formData.paymentMethod === 'phonepe') {
@@ -685,6 +784,10 @@ function CheckoutPage() {
           status: 'completed',
           subtotal,
           total,
+          ...(appliedPromo && {
+            promoCode: appliedPromo.code,
+            discount: discount
+          })
         },
         status: 'placed',
         createdAt: new Date().toISOString(),
@@ -705,6 +808,27 @@ function CheckoutPage() {
       const orderRef = doc(db, 'orders', orderId);
       
       await setDoc(orderRef, orderData);
+
+      // If promo code was used, increment its usage count
+      if (appliedPromo && validPromoCode) {
+        try {
+          const promoQuery = query(
+            collection(db, 'promoCodes'),
+            where('code', '==', appliedPromo.code),
+            limit(1)
+          );
+          const promoSnapshot = await getDocs(promoQuery);
+          if (!promoSnapshot.empty) {
+            const promoDoc = promoSnapshot.docs[0];
+            await updateDoc(doc(db, 'promoCodes', promoDoc.id), {
+              usedCount: increment(1)
+            });
+          }
+        } catch (promoError) {
+          console.error('Error updating promo usage count:', promoError);
+          // Don't fail the order if promo count update fails
+        }
+      }
       console.log('Order saved successfully with ID:', orderId);
 
       // Update user profile with basic info only (use setDoc with merge to avoid errors)
@@ -749,6 +873,22 @@ function CheckoutPage() {
       // Store order data in localStorage for order confirmation page
       localStorage.setItem('lastOrderId', orderId);
       localStorage.setItem('lastOrderData', JSON.stringify(orderData));
+
+      // Track purchase completion
+      trackPurchase({
+        orderId,
+        value: total,
+        items: cart.cartItems.map(item => ({
+          id: item.id,
+          name: item.name,
+          price: item.price,
+          quantity: item.quantity,
+          category: item.category
+        })),
+        paymentMethod: formData.paymentMethod,
+        promoCode: appliedPromo?.code,
+        discount
+      });
 
       // Clear cart
       cart.clearCart();
@@ -1339,7 +1479,7 @@ function CheckoutPage() {
                               setPromoCode(e.target.value.toUpperCase());
                               setPromoError('');
                             }}
-                            placeholder="Enter promo code (e.g., RAPS10)"
+                            placeholder="Enter promo code"
                             className="w-full px-4 py-2.5 border-2 border-purple-200 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white placeholder-gray-400"
                           />
                         </div>
@@ -1357,21 +1497,6 @@ function CheckoutPage() {
                           <p className="text-xs md:text-sm text-red-600">{promoError}</p>
                         </div>
                       )}
-                      <div className="flex flex-wrap gap-2">
-                        <p className="text-xs text-gray-600 w-full mb-1">Available codes:</p>
-                        {['RAPS10', 'RAPS50', 'WELCOME', 'FIRST100'].map((code) => (
-                          <button
-                            key={code}
-                            onClick={() => {
-                              setPromoCode(code);
-                              setPromoError('');
-                            }}
-                            className="px-3 py-1.5 bg-white border border-purple-200 rounded-md text-xs font-semibold text-purple-700 hover:bg-purple-50 hover:border-purple-300 transition-colors"
-                          >
-                            {code}
-                          </button>
-                        ))}
-                      </div>
                     </div>
                   )}
                 </div>

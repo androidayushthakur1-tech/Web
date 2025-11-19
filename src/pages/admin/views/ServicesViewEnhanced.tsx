@@ -179,9 +179,26 @@ export default function ServicesView() {
         }
       }
 
-      // Handle addons field - only add if not empty
+      // Handle addons field - clean each addon thoroughly
       if (addons.length > 0) {
-        serviceData.addons = addons;
+        serviceData.addons = addons.map(addon => {
+          const cleanAddon: Record<string, any> = {
+            id: addon.id,
+            name: (addon.name || '').trim(),
+            description: (addon.description || '').trim(),
+            price: typeof addon.price === 'number' ? addon.price : 0
+          };
+          
+          // Only add optional fields if they have valid values
+          if (addon.duration && addon.duration.trim()) {
+            cleanAddon.duration = addon.duration.trim();
+          }
+          if (typeof addon.popular === 'boolean') {
+            cleanAddon.popular = addon.popular;
+          }
+          
+          return cleanAddon;
+        });
       }
       
       // Remove any undefined values before saving
@@ -213,22 +230,41 @@ export default function ServicesView() {
         toast.success('Service updated successfully!');
       } else {
         console.log('➕ Creating new service');
+        console.log('📋 Form data:', JSON.stringify(formData, null, 2));
         
-        // Get category info
+        // Get category info with strict validation
         const selectedCategory = categories.find(c => c.id === formData.categoryId);
-        const categoryName = selectedCategory?.name || 'General';
+        if (!selectedCategory) {
+          toast.error('Invalid category selected');
+          setActionLoading(false);
+          return;
+        }
+        const categoryName = selectedCategory.name;
+        
+        // Validate and clean all string inputs
+        const cleanName = (formData.name || '').trim();
+        const cleanDescription = (formData.description || cleanName).trim();
+        const cleanLongDescription = (formData.longDescription || cleanDescription).trim();
+        const cleanLocation = (formData.location || '').trim() || 'Himachal Pradesh';
+        const cleanDuration = (formData.duration || '').trim() || '1-2 hours';
+        
+        if (!cleanName) {
+          toast.error('Service name is required');
+          setActionLoading(false);
+          return;
+        }
         
         // For new services, build a completely clean object with guaranteed valid values
-        const newServiceData: any = {
-          name: formData.name.trim(),
-          description: (formData.description || formData.name).trim(),
-          longDescription: (formData.longDescription || formData.description || formData.name).trim(),
+        const newServiceData: Record<string, any> = {
+          name: cleanName,
+          description: cleanDescription,
+          longDescription: cleanLongDescription,
           category: categoryName,
           categoryId: formData.categoryId,
           provider: `RAPSAPP ${categoryName}`,
           price: priceValue,
-          duration: formData.duration || '1-2 hours',
-          location: formData.location && formData.location.trim() ? formData.location.trim() : 'Himachal Pradesh',
+          duration: cleanDuration,
+          location: cleanLocation,
           rating: 5,
           reviews: 0,
           popular: Boolean(formData.popular),
@@ -243,6 +279,8 @@ export default function ServicesView() {
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
         };
+        
+        console.log('🔨 Initial service data:', JSON.stringify(newServiceData, null, 2));
         
         // Add image only if provided and not empty
         if (formData.image && formData.image.trim()) {
@@ -289,29 +327,67 @@ export default function ServicesView() {
           }
         }
         
-        // Add addons if present
+        // Add addons if present - clean each addon thoroughly
         if (addons.length > 0) {
-          newServiceData.addons = addons.map(addon => ({
-            ...addon,
-            name: addon.name.trim(),
-            description: addon.description.trim()
-          }));
+          newServiceData.addons = addons.map(addon => {
+            const cleanAddon: Record<string, any> = {
+              id: addon.id,
+              name: (addon.name || '').trim(),
+              description: (addon.description || '').trim(),
+              price: typeof addon.price === 'number' ? addon.price : 0
+            };
+            
+            // Only add optional fields if they have valid values
+            if (addon.duration && addon.duration.trim()) {
+              cleanAddon.duration = addon.duration.trim();
+            }
+            if (typeof addon.popular === 'boolean') {
+              cleanAddon.popular = addon.popular;
+            }
+            
+            return cleanAddon;
+          });
         }
         
-        // CRITICAL: Final cleanup - remove any undefined, null, or empty string values
-        const cleanData: any = {};
+        // CRITICAL: Final cleanup - remove any undefined, null, empty string, or empty array values
+        const cleanData: Record<string, any> = {};
         Object.keys(newServiceData).forEach(key => {
           const value = newServiceData[key];
-          // Only include if value is not undefined, not null, and not an empty string
-          if (value !== undefined && value !== null && value !== '') {
-            cleanData[key] = value;
+          // Skip undefined, null, empty strings
+          if (value === undefined || value === null || value === '') {
+            console.log(`❌ Skipping field "${key}" with value:`, value);
+            return;
+          }
+          // Skip empty arrays
+          if (Array.isArray(value) && value.length === 0) {
+            console.log(`❌ Skipping empty array field "${key}"`);
+            return;
+          }
+          // Include valid values
+          console.log(`✅ Including field "${key}" with value:`, value);
+          cleanData[key] = value;
+        });
+        
+        console.log('📝 Final clean service data:', JSON.stringify(cleanData, null, 2));
+        console.log('🔍 Checking for undefined values...');
+        
+        // Extra safety check - scan for any undefined values
+        let hasUndefined = false;
+        Object.keys(cleanData).forEach(key => {
+          if (cleanData[key] === undefined) {
+            console.error(`❌❌❌ FOUND UNDEFINED in field: ${key}`);
+            hasUndefined = true;
+            delete cleanData[key];
           }
         });
         
-        console.log('📝 Clean new service data:', JSON.stringify(cleanData, null, 2));
+        if (hasUndefined) {
+          console.error('⚠️ Had to remove undefined values - final data:', JSON.stringify(cleanData, null, 2));
+        }
         
+        console.log('🚀 Attempting to save to Firebase...');
         const docRef = await addDoc(collection(db, 'services'), cleanData);
-        console.log('✅ New service created with ID:', docRef.id);
+        console.log('✅✅✅ New service created successfully with ID:', docRef.id);
         toast.success('Service added successfully!');
       }
 

@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useRef } from 'r
 import { useAuth } from './AuthContext';
 import { db } from '../config/firebase';
 import { doc, setDoc, getDoc, onSnapshot, runTransaction } from 'firebase/firestore';
+import { trackAddToCart, trackRemoveFromCart } from '../utils/analytics';
 
 export interface CartItem {
   id: string;
@@ -73,13 +74,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     lastUserId.current = user.uid;
 
     // User is logged in, sync with Firestore
-    console.log('[CartContext] User logged in, setting up Firestore sync for:', user.uid);
     const cartDocRef = doc(db, 'carts', user.uid);
     
     // Set up real-time listener
     const unsubscribe = onSnapshot(cartDocRef, async (docSnap) => {
-      console.log('[CartContext] Firestore snapshot received, exists:', docSnap.exists());
-      
       if (docSnap.exists()) {
         const data = docSnap.data();
         const firestoreCart = data.items || [];
@@ -87,11 +85,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         
         // Check if this is a new version (prevent processing same snapshot twice)
         if (firestoreVersion === lastSavedVersion.current) {
-          console.log('[CartContext] Same version, skipping update');
           return;
         }
-        
-        console.log('[CartContext] Loading cart from Firestore:', firestoreCart.length, 'items for user:', user.uid);
         
         setIsLoadingFromFirestore(true);
         skipNextSave.current = true; // Skip the save that will be triggered by setCartItems
@@ -104,8 +99,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         }, 100);
       } else {
         // No cart in Firestore yet, create empty cart for this user
-        console.log('[CartContext] No cart in Firestore for user:', user.uid, '- creating empty cart');
-        
         try {
           const timestamp = new Date().toISOString();
           lastSavedVersion.current = timestamp;
@@ -116,7 +109,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           });
           setCartItems([]);
         } catch (err) {
-          console.error('[CartContext] Error creating empty cart:', err);
+          // Silently handle - cart will be created when user adds items
         }
         setIsInitialized(true);
       }
@@ -157,8 +150,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (!user) {
-      // Not logged in, don't save anything (security: prevent cross-user data leaks)
-      console.log('[CartContext] No user - cart will not be saved');
+      // Not logged in, don't save anything
       return;
     }
 
@@ -170,7 +162,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     // User is logged in, save to Firestore with debounce (300ms delay)
     saveTimeoutRef.current = window.setTimeout(async () => {
       try {
-        console.log('[CartContext] Saving cart to Firestore for user:', user.uid, '- Items:', cartItems.length);
         const cartDocRef = doc(db, 'carts', user.uid);
         const timestamp = new Date().toISOString();
         
@@ -182,11 +173,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           items: cartItems,
           updatedAt: timestamp
         }, { merge: true }); // Use merge to avoid overwriting other fields
-        
-        console.log('[CartContext] Cart saved successfully at', timestamp);
       } catch (err) {
-        console.error('[CartContext] Error saving cart to Firestore:', err);
-        // Reset version on error so we can try again
+        // Silently handle - will retry on next change
         lastSavedVersion.current = '';
       }
     }, 300); // 300ms debounce
@@ -314,12 +302,32 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       console.log('[CartContext] No identical item found - adding as new item with ID:', cartItemId);
       const newCart = [...prev, itemWithId];
       console.log('[CartContext] New cart:', newCart.length, 'items');
+      
+      // Track add to cart
+      trackAddToCart({
+        id: item.id,
+        name: item.name,
+        price: item.price,
+        category: item.category
+      });
+      
       return newCart;
     });
   };
 
   const removeFromCart = (cartItemId: string) => {
     console.log('[CartContext] Removing cart item:', cartItemId);
+    
+    // Find the item before removing for analytics
+    const itemToRemove = cartItems.find(item => item.cartItemId === cartItemId);
+    if (itemToRemove) {
+      trackRemoveFromCart({
+        id: itemToRemove.id,
+        name: itemToRemove.name,
+        price: itemToRemove.price
+      });
+    }
+    
     setCartItems(prev => prev.filter(item => item.cartItemId !== cartItemId));
   };
 

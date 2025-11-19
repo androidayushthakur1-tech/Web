@@ -63,6 +63,10 @@ interface ServiceProvider {
   isVerified?: boolean;
   verifiedAt?: string;
   rejectionReason?: string;
+  registrationFeePaid?: boolean;
+  registrationFeeAmount?: number;
+  registrationFeePaidDate?: string;
+  registrationFeeTransactionId?: string;
   documents?: {
     idProof?: string;
     certification?: string;
@@ -278,8 +282,10 @@ export default function ServiceProvidersView() {
         console.log(`  Average Rating: ${provider.averageRating || 0}`);
         console.log(`  Total Ratings: ${provider.totalRatings || 0}`);
 
-        // Find orders for this provider
-        const providerOrders = allOrders.filter((order: any) => order.serviceProviderId === providerId);
+        // Find orders for this provider - check both acceptedBy and serviceProviderId
+        const providerOrders = allOrders.filter((order: any) => 
+          order.acceptedBy === providerId || order.serviceProviderId === providerId
+        );
         
         console.log(`\n📦 ORDERS ASSOCIATED WITH THIS PROVIDER: ${providerOrders.length}`);
 
@@ -384,18 +390,14 @@ export default function ServiceProvidersView() {
   const fetchProviders = async () => {
     try {
       setLoading(true);
-      console.log('Fetching service providers from Firebase...');
       
       // Fetch all orders to calculate statistics
       const ordersSnapshot = await getDocs(collection(db, 'orders'));
-      console.log('Total orders found:', ordersSnapshot.size);
       
       // Fetch from Firebase serviceProviders collection
       const providersSnapshot = await getDocs(collection(db, 'serviceProviders'));
-      console.log('Providers snapshot size:', providersSnapshot.size);
       
       if (providersSnapshot.empty) {
-        console.log('No service providers found in Firebase');
         setProviders([]);
         toast.error('No service providers found in the system');
       } else {
@@ -404,13 +406,6 @@ export default function ServiceProvidersView() {
           providersSnapshot.docs.map(async (doc) => {
             const data = doc.data();
             const providerId = doc.id;
-            
-            // LOG ALL RAW DATA FROM FIREBASE
-            console.log('====================================');
-            console.log(`RAW FIREBASE DATA for Provider: ${data.name || providerId}`);
-            console.log('All fields:', Object.keys(data));
-            console.log('Full data:', JSON.stringify(data, null, 2));
-            console.log('====================================');
             
             // Helper to convert Timestamp to string
             const getDateString = (dateField: any): string => {
@@ -421,23 +416,10 @@ export default function ServiceProvidersView() {
             };
             
             // Calculate actual statistics from orders
-            const providerOrders = ordersSnapshot.docs.filter(
-              orderDoc => orderDoc.data().serviceProviderId === providerId
-            );
-            
-            console.log(`\n🔍 Checking Orders for Provider: ${data.name || data.fullName} (${providerId})`);
-            console.log(`📋 Total Orders Found for this Provider: ${providerOrders.length}`);
-            
-            // Log each order for this provider
-            providerOrders.forEach((orderDoc, index) => {
-              const order = orderDoc.data();
-              console.log(`\n  Order #${index + 1} (${orderDoc.id}):`);
-              console.log(`    Status: ${order.status}`);
-              console.log(`    Amount: ₹${order.totalAmount || 0}`);
-              console.log(`    Service: ${order.serviceName || 'N/A'}`);
-              console.log(`    Customer: ${order.userName || 'N/A'}`);
-              console.log(`    Created: ${order.createdAt ? new Date(order.createdAt).toLocaleDateString() : 'N/A'}`);
-              console.log(`    Payment Status: ${order.paymentStatus || 'N/A'}`);
+            // FIX: Check both acceptedBy (new field) and serviceProviderId (old field) for compatibility
+            const providerOrders = ordersSnapshot.docs.filter(orderDoc => {
+              const orderData = orderDoc.data();
+              return orderData.acceptedBy === providerId || orderData.serviceProviderId === providerId;
             });
             
             let completedServices = 0;
@@ -454,7 +436,9 @@ export default function ServiceProvidersView() {
               const orderData = orderDoc.data();
               // Check if this provider was offered the service but didn't accept
               if (orderData.offeredProviders && Array.isArray(orderData.offeredProviders)) {
-                if (orderData.offeredProviders.includes(providerId) && orderData.serviceProviderId !== providerId) {
+                // FIX: Check both acceptedBy and serviceProviderId
+                const wasAcceptedByThisProvider = orderData.acceptedBy === providerId || orderData.serviceProviderId === providerId;
+                if (orderData.offeredProviders.includes(providerId) && !wasAcceptedByThisProvider) {
                   ignoredServices++;
                 }
               }
@@ -462,37 +446,46 @@ export default function ServiceProvidersView() {
             
             providerOrders.forEach(orderDoc => {
               const orderData = orderDoc.data();
-              const status = orderData.status?.toLowerCase();
+              const status = orderData.status?.toLowerCase()?.trim();
               
-              console.log(`  📊 Processing order ${orderDoc.id}: status="${status}"`);
-              
-              // Count by status
-              if (status === 'completed') {
+              // Count by status - COMPREHENSIVE STATUS MATCHING
+              // Completed statuses
+              if (status === 'completed' || status === 'complete' || status === 'finished' || status === 'done') {
                 completedServices++;
                 // Add to earnings only for completed services
-                const amount = typeof orderData.totalAmount === 'number' ? orderData.totalAmount : 0;
+                const amount = typeof orderData.totalAmount === 'number' ? orderData.totalAmount : 
+                              typeof orderData.payment?.total === 'number' ? orderData.payment.total :
+                              typeof orderData.amount === 'number' ? orderData.amount : 0;
                 totalEarnings += amount;
-                console.log(`    ✅ Counted as COMPLETED - Added ₹${amount} to earnings`);
                 
                 // Calculate rating if exists
                 if (orderData.rating && typeof orderData.rating === 'number') {
                   totalRating += orderData.rating;
                   ratingCount++;
-                  console.log(`    ⭐ Added rating: ${orderData.rating}`);
                 }
-              } else if (status === 'confirmed') {
-                // Confirmed services (accepted by provider, currently active)
+              } 
+              // Accepted/Active statuses (provider accepted the request)
+              else if (
+                status === 'confirmed' || 
+                status === 'accepted' || 
+                status === 'active' || 
+                status === 'in-progress' || 
+                status === 'in_progress' ||
+                status === 'inprogress' ||
+                status === 'ongoing' ||
+                status === 'processing'
+              ) {
                 acceptedServices++;
-                console.log(`    ✓ Counted as ACCEPTED (confirmed)`);
-              } else if (status === 'active' || status === 'in-progress' || status === 'in_progress') {
-                // Active services being worked on
-                acceptedServices++;
-                console.log(`    ✓ Counted as ACCEPTED (active/in-progress)`);
-              } else if (status === 'cancelled' || status === 'canceled') {
+              } 
+              // Cancelled statuses
+              else if (
+                status === 'cancelled' || 
+                status === 'canceled' || 
+                status === 'rejected' ||
+                status === 'declined' ||
+                status === 'failed'
+              ) {
                 cancelledServices++;
-                console.log(`    ❌ Counted as CANCELLED`);
-              } else {
-                console.log(`    ⚠️ Status "${status}" not counted in any category`);
               }
             });
             
@@ -514,17 +507,6 @@ export default function ServiceProvidersView() {
               const namesMap = await resolveServiceNames(serviceOfferings);
               resolvedServiceNames = serviceOfferings.map(id => namesMap[id] || id);
             }
-            
-            console.log(`\n📊 === FINAL STATS for ${data.name || data.fullName} ===`);
-            console.log(`Provider ${data.name || data.fullName}: Completed=${completedServices}, Confirmed/Accepted=${acceptedServices}, Cancelled=${cancelledServices}, Ignored=${ignoredServices}`);
-            console.log(`Total Orders Processed: ${providerOrders.length}`);
-            console.log(`Total Earnings Calculated: ₹${totalEarnings}`);
-            console.log(`Average Rating: ${ratingCount > 0 ? (totalRating / ratingCount).toFixed(1) : 'N/A'}`);
-            console.log(`\n📋 Firebase vs Calculated:`);
-            console.log(`  completedServiceCount: ${data.completedServiceCount} (Firebase) vs ${completedServices} (Calculated)`);
-            console.log(`  cancellationCount: ${data.cancellationCount} (Firebase) vs ${cancelledServices} (Calculated)`);
-            console.log(`  totalEarnings: ₹${data.totalEarnings} (Firebase) vs ₹${totalEarnings} (Calculated)`);
-            console.log(`\n✅ Using Calculated Values for Display\n`);
             
             // Handle documents with different casing and root level fields
             // Check root level first (as seen in Firebase: aadhaarBack, aadhaarFront, etc.)
@@ -556,16 +538,6 @@ export default function ServiceProvidersView() {
               certification: data.certification || documents.certification || null,
               panCard: data.panCard || documents.panCard || documents.pancard || null
             };
-            
-            console.log(`\n🔍 Provider ${data.name} - RAW Firebase Data Check:`);
-            console.log(`  aadhaarFront (root):`, data.aadhaarFront ? 'EXISTS ✓' : 'MISSING ✗');
-            console.log(`  aadhaarBack (root):`, data.aadhaarBack ? 'EXISTS ✓' : 'MISSING ✗');
-            console.log(`  addharfront (root):`, data.addharfront ? 'EXISTS ✓' : 'MISSING ✗');
-            console.log(`  addharback (root):`, data.addharback ? 'EXISTS ✓' : 'MISSING ✗');
-            console.log(`  documents object:`, data.documents ? 'EXISTS ✓' : 'MISSING ✗');
-            console.log(`\n📸 Final Normalized URLs:`);
-            console.log(`  aadharFront:`, aadharFrontUrl || 'MISSING ✗');
-            console.log(`  aadharBack:`, aadharBackUrl || 'MISSING ✗');
             
             return {
               id: providerId,
@@ -604,6 +576,36 @@ export default function ServiceProvidersView() {
               isVerified: data.isVerified || false,
               verifiedAt: data.verifiedAt ? getDateString(data.verifiedAt) : null,
               rejectionReason: data.rejectionReason || data.rejection_reason || null,
+              // Registration Fee - Check multiple possible field names and formats
+              registrationFeePaid: Boolean(
+                data.registrationFeePaid || 
+                data.registration_fee_paid || 
+                data.registrationfee_paid ||
+                data.isRegistrationFeePaid ||
+                data.feeStatus === 'paid' ||
+                data.feeStatus === 'Paid' ||
+                false
+              ),
+              registrationFeeAmount: 
+                data.registrationFeeAmount || 
+                data.registration_fee_amount || 
+                data.registrationfee || 
+                data.registrationFee ||
+                data.feeAmount ||
+                39, // Default ₹39
+              registrationFeePaidDate: 
+                data.registrationFeePaidDate ? getDateString(data.registrationFeePaidDate) : 
+                data.registration_fee_paid_date ? getDateString(data.registration_fee_paid_date) :
+                data.feePaidDate ? getDateString(data.feePaidDate) :
+                data.feeDate ? getDateString(data.feeDate) :
+                null,
+              registrationFeeTransactionId: 
+                data.registrationFeeTransactionId || 
+                data.registration_fee_transaction_id || 
+                data.feeTransactionId ||
+                data.transactionId ||
+                data.txnId ||
+                null,
               documents: normalizedDocuments,
               completedServicesDetails: data.completedServices || [],
               acceptedServicesDetails: data.acceptedServices || [],
@@ -615,8 +617,6 @@ export default function ServiceProvidersView() {
           })
         );
         
-        console.log('Fetched providers with calculated stats:', providersData.length);
-        console.log('Sample provider data:', providersData[0]);
         setProviders(providersData);
       }
     } catch (error) {
@@ -631,13 +631,11 @@ export default function ServiceProvidersView() {
   const fetchServiceHistory = async (providerId: string) => {
     try {
       setLoadingHistory(true);
-      console.log('Fetching service history for provider:', providerId);
       
       // Fetch the provider document to get their service arrays
       const providerDoc = await getDoc(doc(db, 'serviceProviders', providerId));
       
       if (!providerDoc.exists()) {
-        console.log('Provider document not found');
         setServiceHistory([]);
         return;
       }
@@ -721,8 +719,6 @@ export default function ServiceProvidersView() {
       
       // 1. Add completed services from provider's completedServices array
       if (providerData.completedServices && Array.isArray(providerData.completedServices)) {
-        console.log('Processing', providerData.completedServices.length, 'completed services');
-        
         for (const service of providerData.completedServices) {
           try {
             let orderData: any = null;
@@ -730,7 +726,7 @@ export default function ServiceProvidersView() {
             let customerName = service.customerName || 'Unknown';
             let amount = (service.baseAmount || 0) + (service.additionalAmount || 0);
             
-            // PLAN B: If orderId exists, fetch complete order details
+            // If orderId exists, fetch complete order details
             if (service.orderId) {
               orderData = await fetchCompleteOrderData(service.orderId);
               if (orderData) {
@@ -747,13 +743,6 @@ export default function ServiceProvidersView() {
             if (serviceName === 'Service' && service.serviceId) {
               serviceName = await resolveServiceName(service.serviceId);
             }
-            
-            console.log('Completed service:', {
-              orderId: service.orderId,
-              serviceName,
-              customerName,
-              amount
-            });
             
             historyData.push({
               orderId: service.orderId || 'N/A',
@@ -776,17 +765,22 @@ export default function ServiceProvidersView() {
       }
       
       // 2. Add accepted/confirmed services (fetch from orders collection)
+      // FIX: Fetch all confirmed orders and filter by acceptedBy or serviceProviderId
       const confirmedOrdersSnapshot = await getDocs(
         query(
           collection(db, 'orders'),
-          where('serviceProviderId', '==', providerId),
           where('status', '==', 'confirmed')
         )
       );
       
-      console.log('Found', confirmedOrdersSnapshot.docs.length, 'confirmed orders');
+      const providerConfirmedOrders = confirmedOrdersSnapshot.docs.filter(orderDoc => {
+        const orderData = orderDoc.data();
+        return orderData.acceptedBy === providerId || orderData.serviceProviderId === providerId;
+      });
       
-      for (const orderDoc of confirmedOrdersSnapshot.docs) {
+      console.log('Found', providerConfirmedOrders.length, 'confirmed orders for this provider');
+      
+      for (const orderDoc of providerConfirmedOrders) {
         const data = await fetchCompleteOrderData(orderDoc.id);
         if (data) {
           historyData.push({
@@ -827,17 +821,22 @@ export default function ServiceProvidersView() {
       }
       
       // 4. Add cancelled services
+      // FIX: Fetch all cancelled orders and filter by acceptedBy or serviceProviderId
       const cancelledOrdersSnapshot = await getDocs(
         query(
           collection(db, 'orders'),
-          where('serviceProviderId', '==', providerId),
           where('status', '==', 'cancelled')
         )
       );
       
-      console.log('Found', cancelledOrdersSnapshot.docs.length, 'cancelled orders');
+      const providerCancelledOrders = cancelledOrdersSnapshot.docs.filter(orderDoc => {
+        const orderData = orderDoc.data();
+        return orderData.acceptedBy === providerId || orderData.serviceProviderId === providerId;
+      });
       
-      for (const orderDoc of cancelledOrdersSnapshot.docs) {
+      console.log('Found', providerCancelledOrders.length, 'cancelled orders for this provider');
+      
+      for (const orderDoc of providerCancelledOrders) {
         const data = await fetchCompleteOrderData(orderDoc.id);
         if (data) {
           historyData.push({
@@ -872,17 +871,22 @@ export default function ServiceProvidersView() {
     setLoadingReviews(true);
     try {
       // Fetch reviews from orders where this provider completed services
+      // FIX: Fetch all completed orders and filter by acceptedBy or serviceProviderId
       const ordersSnapshot = await getDocs(
         query(
           collection(db, 'orders'),
-          where('serviceProviderId', '==', providerId),
           where('status', '==', 'completed')
         )
       );
       
+      const providerCompletedOrders = ordersSnapshot.docs.filter(orderDoc => {
+        const orderData = orderDoc.data();
+        return orderData.acceptedBy === providerId || orderData.serviceProviderId === providerId;
+      });
+      
       const reviews: ProviderReview[] = [];
       
-      for (const orderDoc of ordersSnapshot.docs) {
+      for (const orderDoc of providerCompletedOrders) {
         const orderData = orderDoc.data();
         
         // Only include orders with customer reviews
@@ -949,7 +953,12 @@ export default function ServiceProvidersView() {
     active: providers.filter(p => p.status === 'active').length,
     inactive: providers.filter(p => p.status === 'inactive').length,
     totalEarnings: providers.reduce((sum, p) => sum + p.totalEarnings, 0),
-    avgRating: providers.reduce((sum, p) => sum + p.rating, 0) / providers.length || 0
+    avgRating: providers.reduce((sum, p) => sum + p.rating, 0) / providers.length || 0,
+    feePaid: providers.filter(p => p.registrationFeePaid).length,
+    feePending: providers.filter(p => !p.registrationFeePaid).length,
+    totalCompleted: providers.reduce((sum, p) => sum + (p.completedServices || 0), 0),
+    totalAccepted: providers.reduce((sum, p) => sum + (p.activeServices || 0), 0),
+    totalCancelled: providers.reduce((sum, p) => sum + (p.cancelledServices || 0), 0)
   };
 
   const getStatusColor = (status: string) => {
@@ -1050,6 +1059,50 @@ export default function ServiceProvidersView() {
             </div>
           </div>
         </div>
+
+        {/* Additional Service Stats */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
+          <div className="bg-white rounded-xl p-4 border border-emerald-100">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-600">Total Completed</p>
+                <p className="text-2xl font-bold text-emerald-600">{stats.totalCompleted}</p>
+              </div>
+              <CheckCircle className="h-8 w-8 text-emerald-600" />
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl p-4 border border-cyan-100">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-600">Total Accepted</p>
+                <p className="text-2xl font-bold text-cyan-600">{stats.totalAccepted}</p>
+              </div>
+              <Clock className="h-8 w-8 text-cyan-600" />
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl p-4 border border-rose-100">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-600">Total Cancelled</p>
+                <p className="text-2xl font-bold text-rose-600">{stats.totalCancelled}</p>
+              </div>
+              <XCircle className="h-8 w-8 text-rose-600" />
+            </div>
+          </div>
+
+          <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl p-4 border-2 border-green-200">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-600 font-semibold">Reg Fee Paid</p>
+                <p className="text-2xl font-bold text-green-600">{stats.feePaid}/{stats.total}</p>
+                <p className="text-xs text-gray-500 mt-1">Pending: {stats.feePending}</p>
+              </div>
+              <DollarSign className="h-8 w-8 text-green-600" />
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Filters */}
@@ -1109,6 +1162,9 @@ export default function ServiceProvidersView() {
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Earnings
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Reg Fee
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Rating
@@ -1197,6 +1253,26 @@ export default function ServiceProvidersView() {
                     <td className="px-6 py-4">
                       <div className="text-sm font-medium text-gray-900">
                         ₹{provider.totalEarnings.toLocaleString()}
+                      </div>
+                    </td>
+                    <td className="px-6 py-4">
+                      <div className="flex flex-col space-y-1">
+                        {provider.registrationFeePaid ? (
+                          <>
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                              ✅ Paid ₹39
+                            </span>
+                            {provider.registrationFeePaidDate && (
+                              <span className="text-xs text-gray-500">
+                                {new Date(provider.registrationFeePaidDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
+                            ⏳ Pending ₹39
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="px-6 py-4">
@@ -1366,7 +1442,7 @@ export default function ServiceProvidersView() {
                           <div className="flex items-center justify-between">
                             <div>
                               <p className="text-sm text-gray-600">Completed</p>
-                              <p className="text-2xl font-bold text-green-600">{selectedProvider.completedServices}</p>
+                              <p className="text-2xl font-bold text-green-600">{selectedProvider.completedServices || 0}</p>
                             </div>
                             <CheckCircle className="h-8 w-8 text-green-600" />
                           </div>
@@ -1375,7 +1451,7 @@ export default function ServiceProvidersView() {
                           <div className="flex items-center justify-between">
                             <div>
                               <p className="text-sm text-gray-600">Accepted</p>
-                              <p className="text-2xl font-bold text-blue-600">{selectedProvider.activeServices}</p>
+                              <p className="text-2xl font-bold text-blue-600">{selectedProvider.activeServices || 0}</p>
                             </div>
                             <Clock className="h-8 w-8 text-blue-600" />
                           </div>
@@ -1384,7 +1460,7 @@ export default function ServiceProvidersView() {
                           <div className="flex items-center justify-between">
                             <div>
                               <p className="text-sm text-gray-600">Cancelled</p>
-                              <p className="text-2xl font-bold text-red-600">{selectedProvider.cancelledServices}</p>
+                              <p className="text-2xl font-bold text-red-600">{selectedProvider.cancelledServices || 0}</p>
                             </div>
                             <XCircle className="h-8 w-8 text-red-600" />
                           </div>
@@ -1393,7 +1469,7 @@ export default function ServiceProvidersView() {
                           <div className="flex items-center justify-between">
                             <div>
                               <p className="text-sm text-gray-600">Ignored</p>
-                              <p className="text-2xl font-bold text-gray-600">{selectedProvider.ignoredServices}</p>
+                              <p className="text-2xl font-bold text-gray-600">{selectedProvider.ignoredServices || 0}</p>
                             </div>
                             <Ban className="h-8 w-8 text-gray-600" />
                           </div>
@@ -1407,6 +1483,46 @@ export default function ServiceProvidersView() {
                             <p className="text-2xl font-bold text-indigo-600">₹{(selectedProvider.totalEarnings || 0).toLocaleString()}</p>
                           </div>
                           <DollarSign className="h-8 w-8 text-indigo-600" />
+                        </div>
+                      </div>
+
+                      {/* Registration Fee Status Card */}
+                      <div className={`rounded-lg p-4 border-2 ${selectedProvider.registrationFeePaid ? 'bg-green-50 border-green-300' : 'bg-amber-50 border-amber-300'}`}>
+                        <div className="flex items-center justify-between">
+                          <div className="flex-1">
+                            <div className="flex items-center space-x-2 mb-2">
+                              <DollarSign className={`h-5 w-5 ${selectedProvider.registrationFeePaid ? 'text-green-600' : 'text-amber-600'}`} />
+                              <p className="text-sm font-semibold text-gray-700">Registration Fee (₹39)</p>
+                            </div>
+                            <div className="flex items-center space-x-3">
+                              <p className={`text-xl font-bold ${selectedProvider.registrationFeePaid ? 'text-green-600' : 'text-amber-600'}`}>
+                                {selectedProvider.registrationFeePaid ? '✅ Verified & Paid' : '⏳ Payment Required'}
+                              </p>
+                            </div>
+                            {selectedProvider.registrationFeePaid ? (
+                              <div className="mt-2 space-y-1">
+                                {selectedProvider.registrationFeePaidDate && (
+                                  <p className="text-xs text-gray-600 flex items-center space-x-1">
+                                    <Calendar className="h-3 w-3" />
+                                    <span>Paid: {new Date(selectedProvider.registrationFeePaidDate).toLocaleDateString('en-IN', { 
+                                      day: '2-digit', 
+                                      month: 'short', 
+                                      year: 'numeric' 
+                                    })}</span>
+                                  </p>
+                                )}
+                                {selectedProvider.registrationFeeTransactionId && (
+                                  <p className="text-xs text-gray-500 font-mono bg-white px-2 py-1 rounded">
+                                    Txn: {selectedProvider.registrationFeeTransactionId}
+                                  </p>
+                                )}
+                              </div>
+                            ) : (
+                              <p className="text-xs text-amber-700 mt-2 font-medium">
+                                ⚠️ Provider must pay ₹39 to activate account and receive service requests
+                              </p>
+                            )}
+                          </div>
                         </div>
                       </div>
 

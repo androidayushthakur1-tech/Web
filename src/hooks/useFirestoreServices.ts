@@ -94,15 +94,21 @@ export const useServices = () => {
       try {
         setLoading(true);
         const servicesRef = collection(db, 'services');
-        const q = query(servicesRef, orderBy('createdAt', 'desc'));
-        const snapshot = await getDocs(q);
-        
-        const servicesData = snapshot.docs.map(doc => ({
-          id: doc.id,
-          ...doc.data()
-        })) as FirestoreService[];
-        
-        setServices(servicesData);
+        // Try ordered query first (newest first). If it fails (missing field/index), fallback to unordered fetch.
+        try {
+          const q = query(servicesRef, orderBy('createdAt', 'desc'));
+          const snapshot = await getDocs(q);
+          console.log('[useServices] fetched services (ordered) count=', snapshot.size);
+          const servicesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as FirestoreService[];
+          setServices(servicesData);
+        } catch (orderedErr) {
+          // orderedErr may be unknown type in TS; stringify for safe logging
+          console.warn('[useServices] ordered query failed, falling back to unordered fetch:', String(orderedErr));
+          const snapshot = await getDocs(servicesRef);
+          console.log('[useServices] fetched services (unordered) count=', snapshot.size);
+          const servicesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as FirestoreService[];
+          setServices(servicesData);
+        }
         setError(null);
       } catch (err) {
         console.error('Error fetching services:', err);
@@ -217,6 +223,7 @@ export const useCategories = () => {
         const categoriesRef = collection(db, 'categories');
         // Don't use orderBy to avoid filtering out documents without 'order' field
         const snapshot = await getDocs(categoriesRef);
+        console.log('[useCategories] fetched categories count=', snapshot.size);
         
         const categoriesData = snapshot.docs.map(doc => ({
           id: doc.id,
@@ -233,6 +240,7 @@ export const useCategories = () => {
           return a.name.localeCompare(b.name);
         });
         
+        console.log('[useCategories] categories loaded:', categoriesData.length, 'items');
         setCategories(categoriesData);
         setError(null);
       } catch (err) {

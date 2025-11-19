@@ -1,8 +1,13 @@
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { useEffect } from 'react';
 import './index.css';
 
 // Providers
 import { ErrorProvider } from './contexts/ErrorContext';
+
+// Analytics
+import { initGA } from './utils/analytics';
+import { usePageTracking } from './hooks/useAnalytics';
 
 // Components
 import Header from './components/Header';
@@ -10,6 +15,7 @@ import Footer from './components/Footer';
 import ScrollToTop from './components/ScrollToTop';
 import ProtectedRoute from './components/ProtectedRoute';
 import MobileBottomNav from './components/MobileBottomNav';
+import OfflineNotification from './components/OfflineNotification';
 
 // Auth Provider
 import { AuthProvider } from './contexts/AuthContext';
@@ -40,7 +46,40 @@ import PhonePeTestPage from './pages/PhonePeTestPage';
 // Import CartProvider
 import { CartProvider } from './contexts/CartContext';
 
+// Lazy Loading
+import { enableLazyLoadingOnExistingImages } from './components/LazyLoad';
+
+// Analytics Page Tracking Component
+function AnalyticsTracker() {
+  usePageTracking();
+  return null;
+}
+
 function App() {
+  console.log('⚛️ [App] Component rendering...');
+  
+  // Initialize Google Analytics
+  useEffect(() => {
+    initGA();
+  }, []);
+
+  // Enable lazy loading on all images
+  useEffect(() => {
+    enableLazyLoadingOnExistingImages();
+    
+    // Re-run when DOM changes (for dynamically added images)
+    const observer = new MutationObserver(() => {
+      enableLazyLoadingOnExistingImages();
+    });
+    
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true
+    });
+    
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <Router
       future={{
@@ -52,7 +91,9 @@ function App() {
         <AuthProvider>
           <AdminAuthProvider>
             <CartProvider>
+              <AnalyticsTracker />
               <ScrollToTop />
+              <OfflineNotification />
               <Routes>
                 {/* Admin Force Access - For debugging */}
                 <Route 

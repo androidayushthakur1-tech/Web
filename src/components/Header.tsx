@@ -28,19 +28,13 @@ import MobileAccountDialog from './MobileAccountDialog';
   const searchRef = useRef<HTMLDivElement>(null);
   const userDropdownRef = useRef<HTMLDivElement>(null);
 
-  // Handle scroll for header hide/show on mobile
+  // Handle scroll for header style changes
   useEffect(() => {
     const handleScroll = () => {
       const currentScrollY = window.scrollY;
       
-      // Only apply hide/show on mobile
-      if (window.innerWidth < 768) {
-        if (currentScrollY > lastScrollY && currentScrollY > 100) {
-          setShowHeader(false);
-        } else {
-          setShowHeader(true);
-        }
-      }
+      // Header always visible on mobile - no hide/show
+      setShowHeader(true);
       
       setIsScrolled(currentScrollY > 10);
       setLastScrollY(currentScrollY);
@@ -281,7 +275,7 @@ import MobileAccountDialog from './MobileAccountDialog';
       </div>
 
       {/* Main Header */}
-      <div className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 transition-transform duration-300 ${showHeader ? 'translate-y-0' : '-translate-y-full'} md:translate-y-0`}>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center py-4">
           {/* Logo - Left */}
           <Link to="/" className="flex items-center flex-shrink-0">

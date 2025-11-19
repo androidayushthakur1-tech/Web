@@ -23,6 +23,7 @@ import AnimatedCounter from '../components/AnimatedCounter';
 
 // Import admin setup utilities and expose to window
 import adminSetup from '../utils/adminSetup';
+import { quickUploadData } from '../utils/quickDataUpload';
 
 // Hero Section Component
 function Hero() {
@@ -971,11 +972,16 @@ function CustomerTrustAndTestimonials() {
 
 // Main HomePage Component
 export default function HomePage() {
-  // Make admin setup available in console
+  console.log('🏠 [HomePage] Component rendering...');
+  
+  // Make admin setup and quick upload available in console
   useEffect(() => {
+    console.log('🏠 [HomePage] Component mounted successfully!');
     if (typeof window !== 'undefined') {
       (window as any).adminSetup = adminSetup;
-      console.log('🔧 Admin setup utilities loaded. Use these commands in console:');
+      (window as any).quickUploadData = quickUploadData;
+      console.log('🔧 Utilities loaded. Use these commands in console:');
+      console.log('   🚀 await quickUploadData() - Upload all services & categories to Firestore');
       console.log('   await checkAdminUsers() - Check existing admin users');
       console.log('   await createAdminUser(userId, email, name) - Create admin user');
       console.log('   await migrateUserToAdmin(userId) - Migrate existing user to admin');

@@ -451,20 +451,22 @@ export default function ServicesPage() {
                       <div className="absolute top-2 left-2 right-2 flex justify-between items-start">
                         <div className="flex flex-col gap-1.5">
                           {service.popular && (
-                            <span className="bg-yellow-500 text-white px-2 py-0.5 rounded-md text-xs font-bold shadow-md">
+                            <span className="bg-yellow-500 text-white px-2.5 py-1 rounded-md text-xs font-bold shadow-md">
                               Popular
                             </span>
                           )}
                           {service.discount && (
-                            <span className="bg-red-500 text-white px-2 py-0.5 rounded-md text-xs font-bold shadow-md">
+                            <span className="bg-red-500 text-white px-2.5 py-1 rounded-md text-xs font-bold shadow-md">
                               {service.discount}% OFF
                             </span>
                           )}
                         </div>
-                        {/* Category Chip */}
-                        <span className="bg-white/95 backdrop-blur-sm text-primary-700 text-xs font-semibold px-2 py-0.5 rounded-md shadow-sm">
-                          {service.category}
-                        </span>
+                        {/* Category Badge - Prominent Styling */}
+                        {service.category && (
+                          <span className="bg-white/95 backdrop-blur-sm text-primary-700 text-xs font-bold px-3 py-1 rounded-md shadow-md border border-primary-200">
+                            {service.category}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -472,9 +474,17 @@ export default function ServicesPage() {
                   <div className="p-4 md:p-5 flex-1 flex flex-col">
                     {/* Title and Price Row */}
                     <div className="flex justify-between items-start mb-2">
-                      <h3 className="text-base md:text-lg font-bold text-gray-900 group-hover:text-primary-600 transition-colors leading-tight line-clamp-2 pr-3 flex-1">
-                        {service.name}
-                      </h3>
+                      <div className="flex-1 pr-3">
+                        <h3 className="text-base md:text-lg font-bold text-gray-900 group-hover:text-primary-600 transition-colors leading-tight line-clamp-2 mb-1.5">
+                          {service.name}
+                        </h3>
+                        {/* Category Badge below title */}
+                        {service.category && (
+                          <span className="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-primary-50 text-primary-700 border border-primary-200">
+                            {service.category}
+                          </span>
+                        )}
+                      </div>
                       <div className="text-right flex-shrink-0">
                         <div className="text-lg md:text-xl font-black text-gray-900">₹{service.price.toLocaleString()}</div>
                         {service.originalPrice && (

@@ -15,8 +15,12 @@ import {
 } from 'lucide-react';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { useAuth } from '../contexts/AuthContext';
+import { checkRateLimit, getDeviceFingerprint } from '../utils/rateLimiter';
+import { validateFormSubmission, sanitizeInput } from '../utils/spamDetection';
 
 export default function ContactPage() {
+  const auth = useAuth();
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -87,6 +91,28 @@ export default function ContactPage() {
     
     // Validate form
     if (!validateForm()) {
+      return;
+    }
+    
+    // Rate limiting check
+    const userId = auth.user?.uid || getDeviceFingerprint();
+    const rateLimitCheck = checkRateLimit(userId, 'CONTACT_FORM');
+    if (!rateLimitCheck.allowed) {
+      setErrors({ submit: rateLimitCheck.message || 'Too many submissions. Please wait.' });
+      return;
+    }
+    
+    // Spam detection
+    const spamCheck = validateFormSubmission({
+      name: formData.name,
+      email: formData.email,
+      phone: formData.phone,
+      message: formData.message,
+      subject: formData.subject
+    });
+    
+    if (!spamCheck.isValid) {
+      setErrors({ submit: spamCheck.errors.join('. ') });
       return;
     }
     
