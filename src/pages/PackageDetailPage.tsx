@@ -30,6 +30,7 @@ import { useAuth } from '../contexts/AuthContext';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { ReviewsList } from '../components/ReviewSystem';
 import { AddReviewModal } from '../components/AddReviewModal';
+import { generateReviews, getReviewStats } from '../utils/reviewGenerator';
 
 interface PackageDetails {
   id: string;
@@ -67,6 +68,10 @@ export default function PackageDetailPage() {
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [selectedDate, setSelectedDate] = useState('');
   const [selectedTime, setSelectedTime] = useState('');
+
+  // Generate reviews for this package
+  const generatedReviews = packageData?.id ? generateReviews(packageData.id) : [];
+  const reviewStats = generatedReviews.length > 0 ? getReviewStats(generatedReviews) : null;
 
   useEffect(() => {
     const fetchPackageDetails = async () => {
@@ -243,30 +248,6 @@ export default function PackageDetailPage() {
           </motion.div>
         )}
       </AnimatePresence>
-
-      {/* Breadcrumb & Back Navigation */}
-      <div className="bg-white border-b sticky top-0 z-40 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex items-center justify-between">
-            <button
-              onClick={() => navigate(-1)}
-              className="flex items-center text-gray-600 hover:text-primary-600 transition-colors group"
-            >
-              <ArrowLeft className="h-5 w-5 mr-2 group-hover:-translate-x-1 transition-transform" />
-              <span className="font-medium">Back</span>
-            </button>
-            
-            <div className="flex items-center gap-3">
-              <button className="p-2 hover:bg-gray-100 rounded-full transition-colors">
-                <Heart className="h-5 w-5 text-gray-600" />
-              </button>
-              <button className="p-2 hover:bg-gray-100 rounded-full transition-colors">
-                <Share2 className="h-5 w-5 text-gray-600" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-10">
         {/* Main Grid Layout - Similar to Service Detail Page */}
@@ -550,7 +531,9 @@ export default function PackageDetailPage() {
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-4 border-b border-gray-200 mb-4 md:mb-6">
                 <div>
                   <h3 className="text-lg md:text-xl font-bold text-gray-900">Customer Reviews</h3>
-                  <p className="text-xs md:text-sm text-gray-500 mt-1">See what customers say about this package</p>
+                  <p className="text-xs md:text-sm text-gray-500 mt-1">
+                    {reviewStats?.totalReviews || 0} reviews • {reviewStats?.avgRating || 5} average rating
+                  </p>
                 </div>
                 {user && (
                   <button
@@ -562,7 +545,51 @@ export default function PackageDetailPage() {
                   </button>
                 )}
               </div>
-              <ReviewsList serviceId={packageData.id} limit={10} />
+              {generatedReviews.length > 0 && (
+                <div className="space-y-6">
+                  {generatedReviews.slice(0, 10).map((review) => (
+                    <div key={review.id} className="border-b border-gray-100 last:border-0 pb-6 last:pb-0">
+                      <div className="flex items-start gap-4">
+                        {review.userAvatar ? (
+                          <img 
+                            src={review.userAvatar} 
+                            alt={review.userName}
+                            className="w-12 h-12 rounded-full object-cover flex-shrink-0"
+                          />
+                        ) : (
+                          <div className="w-12 h-12 rounded-full bg-gray-200 flex items-center justify-center flex-shrink-0">
+                            <span className="text-gray-600 font-semibold text-lg">
+                              {review.userName.charAt(0)}
+                            </span>
+                          </div>
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-start justify-between mb-2 gap-2">
+                            <div>
+                              <h4 className="font-semibold text-gray-900">{review.userName}</h4>
+                              <p className="text-sm text-gray-500">{review.location}</p>
+                            </div>
+                            <span className="text-xs text-gray-400 flex-shrink-0">{review.date}</span>
+                          </div>
+                          <div className="flex items-center gap-1 mb-2">
+                            {[...Array(5)].map((_, i) => (
+                              <Star 
+                                key={i} 
+                                className={`h-4 w-4 ${
+                                  i < review.rating 
+                                    ? 'fill-yellow-400 text-yellow-400' 
+                                    : 'text-gray-300'
+                                }`} 
+                              />
+                            ))}
+                          </div>
+                          <p className="text-gray-700 text-sm">{review.comment}</p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
@@ -644,25 +671,30 @@ export default function PackageDetailPage() {
                       Select Time *
                     </label>
                     <div className="relative">
-                      <select
+                      <Clock className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-primary-600 pointer-events-none z-10" />
+                      <input
+                        type="time"
                         value={selectedTime}
                         onChange={(e) => setSelectedTime(e.target.value)}
                         required
-                        className="w-full px-3 py-3 md:px-4 md:py-3.5 border-2 border-primary-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-gray-900 bg-white appearance-none cursor-pointer text-base md:text-lg font-medium"
-                      >
-                        <option value="">Choose a time</option>
-                        <option value="09:00">9:00 AM</option>
-                        <option value="10:00">10:00 AM</option>
-                        <option value="11:00">11:00 AM</option>
-                        <option value="14:00">2:00 PM</option>
-                        <option value="15:00">3:00 PM</option>
-                        <option value="16:00">4:00 PM</option>
-                      </select>
-                      <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-primary-600">
-                        <svg className="fill-current h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
-                          <path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" />
+                        min="08:00"
+                        max="20:00"
+                        step="900"
+                        className="w-full px-3 py-3 md:px-4 md:py-3.5 pl-10 md:pl-12 border-2 border-primary-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-gray-900 bg-white cursor-pointer text-base md:text-lg font-medium hover:border-primary-400 transition-colors"
+                        style={{
+                          colorScheme: 'light'
+                        }}
+                      />
+                    </div>
+                    <div className="mt-2 flex items-start gap-2">
+                      <div className="flex-shrink-0 mt-0.5">
+                        <svg className="w-4 h-4 text-blue-500" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
                         </svg>
                       </div>
+                      <p className="text-xs text-gray-600">
+                        <span className="font-semibold text-gray-700">Select time:</span> Click the field and choose from the time picker, or type directly (e.g., 14:30 for 2:30 PM). Available <span className="font-semibold">8:00 AM - 8:00 PM</span> in 15-min intervals.
+                      </p>
                     </div>
                   </div>
 

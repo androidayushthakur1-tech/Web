@@ -16,6 +16,7 @@ import ScrollToTop from './components/ScrollToTop';
 import ProtectedRoute from './components/ProtectedRoute';
 import MobileBottomNav from './components/MobileBottomNav';
 import OfflineNotification from './components/OfflineNotification';
+import Chatbot from './components/Chatbot';
 
 // Auth Provider
 import { AuthProvider } from './contexts/AuthContext';
@@ -202,6 +203,7 @@ function App() {
           </AdminAuthProvider>
         </AuthProvider>
       </ErrorProvider>
+      <Chatbot />
     </Router>
   );
 }

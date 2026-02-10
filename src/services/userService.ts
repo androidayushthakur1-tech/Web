@@ -86,26 +86,37 @@ export const uploadProfileImage = async (uid: string, file: File) => {
 
 export const calculateAndUpdateAverageRating = async (userId: string) => {
   try {
+    // Collect ratings from both 'reviews' (generic) and 'customerFeedbacks' (customer -> provider)
     const reviewsRef = collection(db, 'reviews');
-    const q = query(reviewsRef, where('userId', '==', userId));
-    const querySnapshot = await getDocs(q);
-    
-    if (querySnapshot.empty) {
-      // No reviews yet, set rating to 0
-      await updateUserProfile(userId, { averageRating: 0 });
-      return 0;
-    }
+    const reviewsQuery = query(reviewsRef, where('userId', '==', userId));
+    const reviewsSnapshot = await getDocs(reviewsQuery).catch(() => null);
+
+    const feedbackRef = collection(db, 'customerFeedbacks');
+    const feedbackQuery = query(feedbackRef, where('providerId', '==', userId));
+    const feedbackSnapshot = await getDocs(feedbackQuery).catch(() => null);
 
     let totalRating = 0;
     let count = 0;
-    
-    querySnapshot.forEach((doc) => {
-      const review = doc.data();
-      if (review.rating && typeof review.rating === 'number') {
-        totalRating += review.rating;
-        count++;
-      }
-    });
+
+    if (reviewsSnapshot && !reviewsSnapshot.empty) {
+      reviewsSnapshot.forEach((d) => {
+        const r = d.data();
+        if (r.rating && typeof r.rating === 'number') {
+          totalRating += r.rating;
+          count++;
+        }
+      });
+    }
+
+    if (feedbackSnapshot && !feedbackSnapshot.empty) {
+      feedbackSnapshot.forEach((d) => {
+        const f = d.data();
+        if (f.rating && typeof f.rating === 'number') {
+          totalRating += f.rating;
+          count++;
+        }
+      });
+    }
 
     const averageRating = count > 0 ? totalRating / count : 0;
     await updateUserProfile(userId, { averageRating });

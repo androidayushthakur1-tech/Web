@@ -19,7 +19,7 @@ interface OrderEmailData {
     pincode: string;
     address: string;
   };
-  scheduling: {
+  scheduling?: {
     date: string;
     time: string;
   };
@@ -101,11 +101,17 @@ Order Date: ${new Date().toLocaleDateString('en-IN', {
 SERVICES BOOKED:
 ${itemsList}
 
-SCHEDULING:
+${orderData.scheduling ? `SCHEDULING:
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Date: ${orderData.scheduling.date}
 Time: ${orderData.scheduling.time}
-
+` : ''}
+${orderData.items.some((item: any) => item.scheduling) ? `SCHEDULED SERVICES:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${orderData.items.map((item: any, index: number) => 
+  item.scheduling ? `${index + 1}. ${item.name} - ${item.scheduling.date} at ${item.scheduling.time}` : ''
+).filter(Boolean).join('\n')}
+` : ''}
 SERVICE ADDRESS:
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ${orderData.address.fullName}
@@ -218,11 +224,17 @@ SERVICES ORDERED:
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ${itemsList}
 
-SCHEDULING:
+${orderData.scheduling ? `SCHEDULING:
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Preferred Date: ${orderData.scheduling.date}
 Preferred Time: ${orderData.scheduling.time}
-
+` : ''}
+${orderData.items.some((item: any) => item.scheduling) ? `SCHEDULED SERVICES:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${orderData.items.map((item: any, index: number) => 
+  item.scheduling ? `${index + 1}. ${item.name} - ${item.scheduling.date} at ${item.scheduling.time}` : ''
+).filter(Boolean).join('\n')}
+` : ''}
 SERVICE ADDRESS:
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ${orderData.address.fullName}

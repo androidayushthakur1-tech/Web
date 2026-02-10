@@ -2,6 +2,16 @@
 
 A modern, production-ready home services booking platform built with React, TypeScript, and Firebase. Features include service browsing, booking management, admin panel, promotional codes, spam prevention, analytics tracking, and image optimization.
 
+## ⚠️ CRITICAL: Firebase Security Rules
+
+**This app shares Firebase security rules with the website project!**
+
+Before deploying:
+1. Always sync from website: `cd /home/ayush-thakur/Pictures/RAPSAPP && ./sync-rules.sh`
+2. Then deploy: `./deploy-rules.sh`
+
+See [RULES_QUICK_REF.md](./RULES_QUICK_REF.md) for details.
+
 ## ✨ Features
 
 ### Customer Features

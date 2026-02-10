@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { useAuth } from './AuthContext';
 import { db } from '../config/firebase';
-import { doc, setDoc, getDoc, onSnapshot, runTransaction } from 'firebase/firestore';
+import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { trackAddToCart, trackRemoveFromCart } from '../utils/analytics';
 
 export interface CartItem {
@@ -47,7 +47,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const lastUserId = useRef<string | null>(null); // Track last logged in user
   const { user } = useAuth();
 
-  // Load cart from Firestore when user logs in
+  // Load cart from Firestore when user logs in (manual read instead of onSnapshot)
   useEffect(() => {
     if (!user) {
       // User logged out - keep cart in state for UI
@@ -73,54 +73,68 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     
     lastUserId.current = user.uid;
 
-    // User is logged in, sync with Firestore
-    const cartDocRef = doc(db, 'carts', user.uid);
-    
-    // Set up real-time listener
-    const unsubscribe = onSnapshot(cartDocRef, async (docSnap) => {
-      if (docSnap.exists()) {
-        const data = docSnap.data();
-        const firestoreCart = data.items || [];
-        const firestoreVersion = data.updatedAt || '';
+    // User is logged in, fetch from Firestore
+    const fetchCart = async () => {
+      const cartDocRef = doc(db, 'carts', user.uid);
+      
+      try {
+        const docSnap = await getDoc(cartDocRef);
         
-        // Check if this is a new version (prevent processing same snapshot twice)
-        if (firestoreVersion === lastSavedVersion.current) {
-          return;
-        }
-        
-        setIsLoadingFromFirestore(true);
-        skipNextSave.current = true; // Skip the save that will be triggered by setCartItems
-        lastSavedVersion.current = firestoreVersion; // Update last seen version
-        setCartItems(firestoreCart);
-        
-        setTimeout(() => {
-          setIsLoadingFromFirestore(false);
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          const firestoreCart = data.items || [];
+          const firestoreVersion = data.updatedAt || '';
+          
+          // Check if this is a new version (prevent processing same data twice)
+          if (firestoreVersion === lastSavedVersion.current) {
+            setIsInitialized(true);
+            return;
+          }
+          
+          setIsLoadingFromFirestore(true);
+          skipNextSave.current = true; // Skip the save that will be triggered by setCartItems
+          lastSavedVersion.current = firestoreVersion; // Update last seen version
+          setCartItems(firestoreCart);
+          
+          setTimeout(() => {
+            setIsLoadingFromFirestore(false);
+            setIsInitialized(true);
+          }, 100);
+        } else {
+          // No cart in Firestore yet, create empty cart for this user
+          try {
+            const timestamp = new Date().toISOString();
+            lastSavedVersion.current = timestamp;
+            await setDoc(cartDocRef, {
+              userId: user.uid,
+              items: [],
+              updatedAt: timestamp
+            });
+            setCartItems([]);
+          } catch (err) {
+            // Silently handle - cart will be created when user adds items
+          }
           setIsInitialized(true);
-        }, 100);
-      } else {
-        // No cart in Firestore yet, create empty cart for this user
-        try {
-          const timestamp = new Date().toISOString();
-          lastSavedVersion.current = timestamp;
-          await setDoc(cartDocRef, {
-            userId: user.uid,
-            items: [],
-            updatedAt: timestamp
-          });
-          setCartItems([]);
-        } catch (err) {
-          // Silently handle - cart will be created when user adds items
         }
+      } catch (error) {
+        console.error('[CartContext] Error loading cart:', error);
+        setIsLoadingFromFirestore(false);
         setIsInitialized(true);
       }
-    }, (error) => {
-      console.error('[CartContext] Error listening to cart:', error);
-      setIsLoadingFromFirestore(false);
-      setIsInitialized(true);
-    });
+    };
+    
+    // Initial fetch
+    fetchCart();
+    
+    // Optional: Periodic refresh every 30 seconds (much cheaper than onSnapshot)
+    const refreshInterval = setInterval(() => {
+      if (user && isInitialized && !isLoadingFromFirestore) {
+        fetchCart();
+      }
+    }, 30000); // 30 seconds
 
     return () => {
-      unsubscribe();
+      clearInterval(refreshInterval);
       // Clear any pending save timers
       if (saveTimeoutRef.current) {
         clearTimeout(saveTimeoutRef.current);
@@ -132,20 +146,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // Check if we should skip this save (after loading from Firestore)
     if (skipNextSave.current) {
-      console.log('[CartContext] Skipping save - skipNextSave flag is true');
       skipNextSave.current = false; // Reset the flag
       return;
     }
 
     // Skip if not initialized yet (avoid saving before cart is loaded)
     if (!isInitialized) {
-      console.log('[CartContext] Skipping save - not initialized yet');
       return;
     }
 
     // Skip if we're currently loading from Firestore (avoid write-back loop)
     if (isLoadingFromFirestore) {
-      console.log('[CartContext] Skipping save - currently loading from Firestore');
       return;
     }
 
@@ -224,17 +235,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       
       appointmentDate.setHours(hours, minutes, 0, 0);
       
-      // Get current date/time
-      const now = new Date();
-      
       // Check if appointment time has passed
-      const hasExpired = appointmentDate < now;
-      
-      if (hasExpired) {
-        console.log('[CartContext] Appointment expired:', dateStr, timeStr, '- Was:', appointmentDate, 'Now:', now);
-      }
-      
-      return hasExpired;
+      const now = new Date();
+      return appointmentDate < now;
     } catch (error) {
       console.error('[CartContext] Error checking expiration:', error);
       return false; // Don't remove if there's an error
@@ -254,11 +257,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       );
 
       if (expiredItems.length > 0) {
-        console.log('[CartContext] Found', expiredItems.length, 'expired items, removing...');
-        expiredItems.forEach(item => {
-          console.log('[CartContext] Removing expired:', item.name, 'Date:', item.date, 'Time:', item.time);
-        });
-        
         setCartItems(prev => 
           prev.filter(item => !isAppointmentExpired(item.date, item.time))
         );
@@ -275,8 +273,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, [cartItems, isInitialized]);
 
   const addToCart = (item: CartItem) => {
-    console.log('[CartContext] Adding item to cart:', item.name, 'Quantity:', item.quantity);
-    console.log('[CartContext] Item details - Addons:', item.addons?.length || 0, 'Date:', item.date, 'Time:', item.time);
     
     // Generate unique cart item ID
     const cartItemId = generateCartItemId(item);
@@ -288,20 +284,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       
       if (existingItemIndex >= 0) {
         // Identical item found - just increase quantity
-        console.log('[CartContext] Identical item found at index', existingItemIndex, '- increasing quantity');
         const updatedItems = [...prev];
         updatedItems[existingItemIndex] = {
           ...updatedItems[existingItemIndex],
           quantity: updatedItems[existingItemIndex].quantity + item.quantity
         };
-        console.log('[CartContext] Updated cart:', updatedItems.length, 'items');
         return updatedItems;
       }
       
       // No identical item found - add as new item with unique ID
-      console.log('[CartContext] No identical item found - adding as new item with ID:', cartItemId);
       const newCart = [...prev, itemWithId];
-      console.log('[CartContext] New cart:', newCart.length, 'items');
       
       // Track add to cart
       trackAddToCart({
@@ -316,7 +308,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   };
 
   const removeFromCart = (cartItemId: string) => {
-    console.log('[CartContext] Removing cart item:', cartItemId);
     
     // Find the item before removing for analytics
     const itemToRemove = cartItems.find(item => item.cartItemId === cartItemId);
@@ -332,7 +323,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateQuantity = (cartItemId: string, quantity: number) => {
-    console.log('[CartContext] Updating quantity for cart item:', cartItemId, 'to', quantity);
     if (quantity <= 0) {
       removeFromCart(cartItemId);
       return;
@@ -345,9 +335,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   };
 
   const clearCart = () => {
-    console.log('[CartContext] Clearing cart, current items:', cartItems.length);
     setCartItems([]);
-    console.log('[CartContext] Cart cleared - will sync to Firestore');
   };
 
   const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);

@@ -17,7 +17,8 @@ import {
   Home,
   Mail,
   Briefcase,
-  Tag
+  Tag,
+  Bell
 } from 'lucide-react';
 import { useAdminAuth } from '../../contexts/AdminAuthContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -47,6 +48,7 @@ export default function AdminLayout({ children, activeTab, onTabChange }: AdminL
     { id: 'reviews', label: 'Reviews', icon: Star },
     { id: 'feedback', label: 'Feedback', icon: MessageSquare },
     { id: 'users', label: 'Users', icon: Users },
+    { id: 'notifications', label: 'Notifications', icon: Bell },
     { id: 'analytics', label: 'Analytics', icon: BarChart3 },
   ];
 

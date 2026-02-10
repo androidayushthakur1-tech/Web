@@ -268,15 +268,6 @@ export default function TravelServiceDetailPage() {
           
           {/* Left Column - Service Details */}
           <div className="flex-1">
-            {/* Back Button */}
-            <Link 
-              to="/services"
-              className="inline-flex items-center space-x-2 text-gray-600 hover:text-primary-600 mb-6"
-            >
-              <ArrowLeft className="h-5 w-5" />
-              <span>Back to Services</span>
-            </Link>
-
             {/* Hero Section */}
             <div className="bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-2xl p-8 mb-8">
               <div className="flex items-center space-x-3 mb-4">

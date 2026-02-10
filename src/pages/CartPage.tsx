@@ -225,6 +225,7 @@ export default function CartPage() {
                             <Clock className="h-3 w-3 md:h-4 md:w-4 mr-1" />
                             <span>{item.duration}</span>
                           </div>
+                          
                           <div className="flex items-center">
                             <Calendar className="h-3 w-3 md:h-4 md:w-4 mr-1" />
                             <span>{item.date}</span>

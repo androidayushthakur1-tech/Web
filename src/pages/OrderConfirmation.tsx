@@ -34,12 +34,18 @@ export default function OrderConfirmation() {
         const orderIdFromQuery = searchParams.get('orderId');
         const txnId = searchParams.get('txnId');
         const pendingOrderId = localStorage.getItem('pendingOrderId'); // For PhonePe
-        const orderIdToFetch = orderIdFromQuery || id || pendingOrderId;
+        
+        // Check if this is a cancellation payment
+        const pendingCancellationStr = localStorage.getItem('pendingCancellation');
+        const pendingCancellation = pendingCancellationStr ? JSON.parse(pendingCancellationStr) : null;
+        
+        const orderIdToFetch = orderIdFromQuery || id || pendingCancellation?.orderId || pendingOrderId;
 
         console.log('=== Order Confirmation Loading ===');
         console.log('Order ID from query:', orderIdFromQuery);
         console.log('Order ID from params:', id);
         console.log('Pending Order ID (localStorage):', pendingOrderId);
+        console.log('Pending Cancellation:', pendingCancellation);
         console.log('Transaction ID:', txnId);
         console.log('Full URL:', window.location.href);
         console.log('Final Order ID to fetch:', orderIdToFetch);
@@ -80,7 +86,66 @@ export default function OrderConfirmation() {
             console.log('Cleared pending order data from localStorage');
           }
 
-          // Handle payment verification for PhonePe
+          // Handle CANCELLATION PAYMENT for PhonePe
+          if (pendingCancellation && txnId) {
+            console.log('🔄 Processing cancellation payment verification...');
+            
+            await new Promise(resolve => setTimeout(resolve, 3000));
+            
+            const verification = await PhonePeService.verifyPayment(txnId);
+            console.log('Cancellation Payment Verification:', verification);
+            
+            if (verification.success && verification.code === 'PAYMENT_SUCCESS') {
+              console.log('✅ Cancellation fee paid successfully');
+              setPaymentVerified(true);
+              setPaymentFailed(false);
+              
+              // Now cancel the order after successful payment
+              try {
+                await updateDoc(orderRef, {
+                  cancelledAt: new Date().toISOString(),
+                  cancelReason: pendingCancellation.cancelReason,
+                  cancelledBy: 'user',
+                  cancellationFee: pendingCancellation.cancellationData.fee,
+                  cancellationFeePaid: true,
+                  cancellationFeeTransactionId: txnId,
+                  refundAmount: pendingCancellation.cancellationData.refundAmount,
+                  refundStatus: 'approved',
+                  updatedAt: new Date().toISOString(),
+                  items: orderData.items?.map((item: any) => ({
+                    ...item,
+                    status: 'cancelled',
+                    cancelledAt: new Date().toISOString(),
+                    cancelReason: pendingCancellation.cancelReason
+                  }))
+                });
+                
+                console.log('✅ Order cancelled after payment confirmation');
+                localStorage.removeItem('pendingCancellation');
+                
+                // Reload order to get updated data
+                const updatedSnap = await getDoc(orderRef);
+                if (updatedSnap.exists()) {
+                  setOrderDetails({ id: updatedSnap.id, ...updatedSnap.data() });
+                }
+              } catch (updateError) {
+                console.error('Failed to cancel order after payment:', updateError);
+                setError('Payment successful but cancellation failed. Please contact support.');
+              }
+            } else {
+              console.log('❌ Cancellation payment failed');
+              setPaymentVerified(false);
+              setPaymentFailed(true);
+              
+              localStorage.removeItem('pendingCancellation');
+              setError('Cancellation payment failed. Order is NOT cancelled.');
+            }
+            
+            // Clear cart cleared flag (no need for cancellation)
+            return; // Exit early for cancellation flow
+          }
+
+          // Handle payment verification for PhonePe (REGULAR ORDER)
           if (orderData.payment?.method === 'phonepe' && txnId) {
             console.log('Verifying PhonePe payment with 3-second delay...');
             
@@ -125,16 +190,44 @@ export default function OrderConfirmation() {
               setPaymentVerified(false);
               setPaymentFailed(true);
               
-              // Update order status to cancelled in Firestore
+              // Determine failure reason
+              const failureReason = 
+                verification.code === 'PAYMENT_CANCELLED' || verification.message?.toLowerCase().includes('cancel')
+                  ? 'Payment cancelled by user'
+                  : verification.code === 'PAYMENT_DECLINED' || verification.message?.toLowerCase().includes('decline')
+                  ? 'Payment declined by bank'
+                  : verification.code === 'PAYMENT_ERROR' || verification.message?.toLowerCase().includes('fail')
+                  ? 'Payment failed due to technical error'
+                  : 'Payment failed';
+              
+              // Update order status to failed in Firestore
               try {
+                // Update each item's payment status
+                const updatedItems = orderData.items?.map((item: any) => ({
+                  ...item,
+                  payment: {
+                    ...item.payment,
+                    status: 'failed',
+                    failureReason: failureReason,
+                    failedAt: new Date().toISOString()
+                  }
+                }));
+                
                 await updateDoc(orderRef, {
-                  status: 'cancelled',
+                  items: updatedItems,
                   'payment.status': 'failed',
-                  cancelReason: 'Payment failed or cancelled by user',
-                  cancelledAt: new Date().toISOString(),
+                  'payment.failureReason': failureReason,
+                  'payment.failedAt': new Date().toISOString(),
+                  'payment.transactionId': txnId,
+                  failureDetails: {
+                    reason: failureReason,
+                    code: verification.code,
+                    message: verification.message,
+                    timestamp: new Date().toISOString()
+                  },
                   updatedAt: new Date().toISOString()
                 });
-                console.log('Order status updated to cancelled due to payment failure');
+                console.log('Order payment status updated to failed:', failureReason);
               } catch (updateError) {
                 console.error('Failed to update order status:', updateError);
               }
@@ -189,17 +282,28 @@ export default function OrderConfirmation() {
       if (orderDetails && !emailSent && (paymentVerified || orderDetails.payment?.method === 'cod')) {
         console.log('Sending order confirmation emails...');
         try {
+          // order documents sometimes store customer details under different keys
+          const customer = orderDetails.customerInfo || orderDetails.address || {
+            fullName: orderDetails.customerName || '',
+            email: orderDetails.customerEmail || '',
+            phone: orderDetails.customerPhone || ''
+          };
+
+          if (!customer || (!customer.fullName && !customer.email)) {
+            console.warn('OrderConfirmation: customer info missing on orderDetails', orderDetails);
+          }
+
           const emailData = {
             orderId: orderDetails.id,
-            customerName: orderDetails.customerInfo.fullName,
-            customerEmail: orderDetails.customerInfo.email,
-            customerPhone: orderDetails.customerInfo.phone,
+            customerName: customer.fullName || (orderDetails.userId ? `User:${orderDetails.userId}` : ''),
+            customerEmail: customer.email || '',
+            customerPhone: customer.phone || '',
             items: orderDetails.items,
-            address: orderDetails.address,
+            address: orderDetails.address || customer,
             scheduling: orderDetails.scheduling,
             payment: orderDetails.payment
           };
-          
+
           await sendOrderEmails(emailData);
           setEmailSent(true);
           console.log('✅ Order confirmation emails sent successfully');
@@ -276,20 +380,20 @@ export default function OrderConfirmation() {
           <h1 className="text-2xl md:text-3xl font-bold mb-2">
             {paymentFailed
               ? 'Payment Failed'
-              : paymentVerified || orderDetails.payment?.method === 'cod' 
+              : (paymentVerified && orderDetails.payment?.method === 'phonepe') || orderDetails.payment?.method === 'cod'
               ? 'Order Confirmed!' 
-              : 'Order Received!'}
+              : 'Payment Pending'}
           </h1>
           <p className={`${
             paymentFailed
               ? 'text-red-50'
-              : paymentVerified || orderDetails.payment?.method === 'cod'
+              : (paymentVerified && orderDetails.payment?.method === 'phonepe') || orderDetails.payment?.method === 'cod'
               ? 'text-green-50'
               : 'text-yellow-50'
           } text-base md:text-lg`}>
             {paymentFailed
               ? 'Your payment was cancelled or declined'
-              : paymentVerified || orderDetails.payment?.method === 'cod'
+              : (paymentVerified && orderDetails.payment?.method === 'phonepe') || orderDetails.payment?.method === 'cod'
               ? 'Your booking has been successfully placed'
               : 'Payment verification in progress'}
           </p>
@@ -396,10 +500,6 @@ export default function OrderConfirmation() {
                 <div className="flex justify-between text-gray-700">
                   <span>Subtotal</span>
                   <span>₹{orderDetails.payment.subtotal?.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between text-gray-700">
-                  <span>GST (18%)</span>
-                  <span>₹{orderDetails.payment.tax?.toLocaleString()}</span>
                 </div>
                 <div className="border-t pt-2 flex justify-between text-lg font-bold">
                   <span>Total</span>

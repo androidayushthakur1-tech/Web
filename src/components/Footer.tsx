@@ -8,16 +8,20 @@ import {
   Shield,
   Award
 } from 'lucide-react';
+import { useCategories } from '../hooks/useFirestoreServices';
 
 export default function Footer() {
-  const services = [
-    { name: 'Beauty Services', category: 'beauty' },
-    { name: 'Plumbing Services', category: 'plumbing' },
-    { name: 'Electrical Services', category: 'electrical' },
-    { name: 'Carpentry Services', category: 'carpentry' },
-    { name: 'Cleaning Services', category: 'cleaning' },
-    { name: 'Painting Services', category: 'painting' }
-  ];
+  const { categories } = useCategories();
+  
+  // Get first 6 active categories for footer
+  const footerCategories = categories
+    .filter(cat => cat.isActive !== false)
+    .slice(0, 6)
+    .map(cat => ({
+      name: cat.name,
+      id: cat.id,
+      icon: cat.icon
+    }));
 
   const quickLinks = [
     { name: 'Home', href: '/' },
@@ -95,15 +99,16 @@ export default function Footer() {
 
           {/* Services */}
           <div>
-            <h3 className="text-lg font-semibold mb-4 text-white">Services</h3>
+            <h3 className="text-lg font-semibold mb-4 text-white">Categories</h3>
             <ul className="space-y-2">
-              {services.map((service, index) => (
+              {footerCategories.map((category, index) => (
                 <li key={index}>
                   <Link 
-                    to={`/services?category=${service.category}`}
-                    className="text-gray-300 hover:text-primary-400 transition-colors block text-sm"
+                    to={`/services?category=${category.id}`} 
+                    className="text-gray-300 hover:text-primary-400 transition-colors text-sm flex items-center gap-1"
                   >
-                    {service.name}
+                    {category.icon && <span>{category.icon}</span>}
+                    {category.name}
                   </Link>
                 </li>
               ))}

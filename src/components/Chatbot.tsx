@@ -28,6 +28,11 @@ interface ChatbotKnowledge {
 
 export default function Chatbot() {
   const location = useLocation();
+  
+  // Don't show chatbot on admin pages
+  if (location.pathname.startsWith('/admin')) {
+    return null;
+  }
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const [showGreeting, setShowGreeting] = useState(true);

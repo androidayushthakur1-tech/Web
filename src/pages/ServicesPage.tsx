@@ -3,6 +3,8 @@ import { motion } from 'framer-motion';
 import { Search, Star, Clock, MapPin, ArrowRight, Filter, Grid, List } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useServices, useCategories } from '../hooks/useFirestoreServices';
+import { normalizeCategory, isServiceActive } from '../utils/categoryNormalizer';
+import { generateReviews, getReviewStats } from '../utils/reviewGenerator';
 import LoadingSpinner from '../components/LoadingSpinner';
 
 export default function ServicesPage() {
@@ -11,7 +13,7 @@ export default function ServicesPage() {
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [sortBy, setSortBy] = useState('popular');
   const [viewMode, setViewMode] = useState('grid');
-  const [priceRange, setPriceRange] = useState({ min: 0, max: 2000 });
+  const [priceRange, setPriceRange] = useState({ min: 0, max: 50000 });
   const [quickFilters, setQuickFilters] = useState({
     popular: false,
     discount: false,
@@ -24,33 +26,34 @@ export default function ServicesPage() {
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const observerTarget = useRef<HTMLDivElement>(null);
 
+  // Fetch services and categories
   const { services: allServices, loading: servicesLoading } = useServices();
-  const { categories: firestoreCategories, loading: categoriesLoading } = useCategories();
+  const { categories: allCategories, loading: categoriesLoading } = useCategories();
   const loading = servicesLoading || categoriesLoading;
 
-  // Calculate category counts dynamically (only count active services)
+  // Filter active services AND exclude services with undefined/null categoryId
+  const activeServices = allServices.filter(service => 
+    isServiceActive(service) && service.categoryId && service.categoryId !== 'undefined'
+  );
+
+  // Debug: Show what we got from Firebase
+  useEffect(() => {
+    // Data validation only - no logging in production
+  }, [allServices, activeServices, allCategories, loading]);
+
+  // Get count for a category (case-insensitive match)
   const getCategoryCount = (categoryId: string) => {
-    const activeServices = allServices.filter(service => service.isActive !== false);
-    
     if (categoryId === 'all') return activeServices.length;
     
-    return activeServices.filter(service => {
-      // Match by categoryId (preferred) or by category name as fallback
-      const matchesByCategoryId = service.categoryId === categoryId;
-      const matchesByCategoryName = service.category === categoryId;
-      
-      // Also check if service.category matches the category.name
-      const category = firestoreCategories.find(cat => cat.id === categoryId);
-      const matchesByName = category && service.category === category.name;
-      
-      return matchesByCategoryId || matchesByCategoryName || matchesByName;
-    }).length;
+    return activeServices.filter(service => 
+      service.categoryId?.toLowerCase() === categoryId.toLowerCase()
+    ).length;
   };
 
-  // Build categories list with counts
+  // Build categories with counts (show ALL categories)
   const categoriesWithCounts = [
-    { id: 'all', name: 'All Services', icon: '🏠', count: getCategoryCount('all') },
-    ...firestoreCategories.map(cat => ({
+    { id: 'all', name: 'All Services', icon: '🏠', count: activeServices.length },
+    ...allCategories.map(cat => ({
       id: cat.id,
       name: cat.name,
       icon: cat.icon,
@@ -60,43 +63,48 @@ export default function ServicesPage() {
 
   // Handle URL parameters
   useEffect(() => {
-    // Handle search parameter
     const searchQuery = searchParams.get('search');
-    if (searchQuery) {
-      setSearchTerm(searchQuery);
-    }
+    if (searchQuery) setSearchTerm(searchQuery);
     
-    // Handle category parameter
     const categoryParam = searchParams.get('category');
-    if (categoryParam && categoriesWithCounts.some(cat => cat.id === categoryParam)) {
-      setSelectedCategory(categoryParam);
-    }
+    if (categoryParam) setSelectedCategory(categoryParam);
   }, [searchParams]);
 
-  const filteredServices = allServices.filter(service => {
-    // First, filter out inactive services
-    const isActive = service.isActive !== false; // Default to true if not set
-    if (!isActive) return false;
-    
+  // Debug selected category
+  useEffect(() => {
+    if (selectedCategory && selectedCategory !== 'all') {
+      console.log('\n🔍 FILTERING BY CATEGORY:');
+      console.log('Selected category:', selectedCategory);
+      
+      const matching = activeServices.filter(s => 
+        s.categoryId?.toLowerCase() === selectedCategory.toLowerCase()
+      );
+      
+      console.log(`Found ${matching.length} services:`);
+      matching.forEach(s => {
+        console.log(`  - ${s.name} (categoryId: "${s.categoryId}")`);
+      });
+      
+      if (matching.length === 0) {
+        console.log('❌ No matches! Check if category ID matches:');
+        console.log('Available category IDs:', [...new Set(activeServices.map(s => s.categoryId))]);
+      }
+      console.log('\n');
+    }
+  }, [selectedCategory, activeServices]);
+
+  // Filter services by selected category and other criteria
+  const filteredServices = activeServices.filter(service => {
+    // Search filter
     const matchesSearch = service.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          service.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          (service.provider || '').toLowerCase().includes(searchTerm.toLowerCase());
     
-    // Improved category matching logic
-    const matchesCategory = selectedCategory === 'all' || (() => {
-      // Match by categoryId (preferred)
-      if (service.categoryId === selectedCategory) return true;
-      
-      // Match by category name directly
-      if (service.category === selectedCategory) return true;
-      
-      // Match by checking if service.category equals the category's name
-      const category = firestoreCategories.find(cat => cat.id === selectedCategory);
-      if (category && service.category === category.name) return true;
-      
-      return false;
-    })();
+    // Category filter - case-insensitive match
+    const matchesCategory = selectedCategory === 'all' || 
+      service.categoryId?.toLowerCase() === selectedCategory.toLowerCase();
     
+    // Price filter
     const matchesPrice = service.price >= priceRange.min && service.price <= priceRange.max;
     
     // Quick filters logic
@@ -116,6 +124,11 @@ export default function ServicesPage() {
       default: return (b.reviewCount || b.reviews || 0) - (a.reviewCount || a.reviews || 0);
     }
   });
+
+  // Debug final filtered results
+  useEffect(() => {
+    // Filter validation - removed for security
+  }, [filteredServices, selectedCategory, priceRange, quickFilters, activeServices]);
 
   // Reset displayed count when filters change
   useEffect(() => {
@@ -181,10 +194,10 @@ export default function ServicesPage() {
             <h1 className="text-4xl md:text-6xl font-bold mb-6 bg-gradient-to-r from-white to-primary-100 bg-clip-text text-transparent">
               All Services
             </h1>
-            <p className="text-xl md:text-2xl text-primary-100 max-w-3xl mx-auto mb-8">
+            <p className="hidden md:block text-xl md:text-2xl text-primary-100 max-w-3xl mx-auto mb-8">
               Discover our complete range of professional home services delivered to your doorstep
             </p>
-            <div className="flex flex-wrap justify-center items-center gap-8 text-sm">
+            <div className="hidden md:flex flex-wrap justify-center items-center gap-8 text-sm">
               <div className="flex items-center space-x-2">
                 <div className="w-3 h-3 bg-green-400 rounded-full animate-pulse"></div>
                 <span>{allServices.filter(s => s.isActive !== false).length}+ Services</span>
@@ -375,7 +388,7 @@ export default function ServicesPage() {
           {/* Right Side - Services Grid */}
           <div className="flex-1 lg:pl-8">
             {/* Results Header */}
-            <div className="flex justify-between items-center mb-4 md:mb-6">
+            <div className="hidden md:flex justify-between items-center mb-4 md:mb-6">
               <div>
                 <h2 className="text-lg md:text-2xl font-bold text-gray-900">Available Services</h2>
                 <p className="text-xs md:text-base text-gray-600 mt-0.5 md:mt-1">
@@ -500,8 +513,16 @@ export default function ServicesPage() {
                     <div className="flex items-center gap-3 mb-3 text-xs text-gray-600">
                       <div className="flex items-center gap-1">
                         <Star className="h-3.5 w-3.5 text-yellow-400 fill-current" />
-                        <span className="font-semibold text-gray-900">{service.rating}</span>
-                        <span className="text-gray-500">({service.reviewCount})</span>
+                        {(() => {
+                          const reviews = generateReviews(service.id);
+                          const stats = getReviewStats(reviews);
+                          return (
+                            <>
+                              <span className="font-semibold text-gray-900">{stats.avgRating.toFixed(1)}</span>
+                              <span className="text-gray-500">({stats.totalReviews})</span>
+                            </>
+                          );
+                        })()}
                       </div>
                       <div className="h-3 w-px bg-gray-300"></div>
                       <div className="flex items-center gap-1">

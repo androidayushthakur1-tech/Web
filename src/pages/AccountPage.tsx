@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { User, ShoppingBag, Settings, Star, MapPin, Phone, Mail, Edit2, Plus, Check, AlertCircle, Lock, Trash2, Send, CreditCard, Clock, Wallet, Download, Share2, RefreshCw, Camera, X, MessageSquare } from 'lucide-react';
+import { User, ShoppingBag, Settings, Star, MapPin, Phone, Mail, Edit2, Plus, Check, AlertCircle, Lock, Trash2, Send, CreditCard, Clock, Wallet, Download, Share2, RefreshCw, Camera, X, MessageSquare, IndianRupee } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, orderBy } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, orderBy, onSnapshot } from 'firebase/firestore';
 import { db, storage } from '../config/firebase';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { sendEmailVerification, updatePassword, updateProfile, EmailAuthProvider, reauthenticateWithCredential, reload } from 'firebase/auth';
@@ -13,6 +13,7 @@ import { generateInvoicePDF, shareOrderDetails } from '../utils/invoiceGenerator
 import { useCart } from '../contexts/CartContext';
 import PlatformFeedbackModal from '../components/PlatformFeedbackModal';
 import { calculateAndUpdateAverageRating } from '../services/userService';
+import PhonePeService from '../utils/phonepeService';
 
 export default function AccountPage() {
   const { user, loading: authLoading } = useAuth();
@@ -310,59 +311,66 @@ export default function AccountPage() {
         throw err;
       });
       
-      const fetchedReviews = await Promise.all(
-        querySnapshot.docs.map(async (docSnapshot) => {
-          const reviewData = docSnapshot.data();
-          
-          // Fetch provider details
-          let providerInfo = null;
-          if (reviewData.providerId) {
-            try {
-              const providerDoc = await getDoc(doc(db, 'serviceProviders', reviewData.providerId));
-              if (providerDoc.exists()) {
-                const providerData = providerDoc.data();
-                providerInfo = {
-                  id: providerDoc.id,
-                  name: providerData.name || providerData.fullName || 'Service Provider',
-                  profileImage: providerData.profileImage || providerData.profilePicture || null,
-                  rating: providerData.rating || providerData.averageRating || 0,
-                  phone: providerData.phone || null
-                };
-              }
-            } catch (err) {
-              console.error('Error fetching provider:', err);
-            }
-          }
-          
-          // Fetch order details
-          let orderInfo = null;
-          if (reviewData.orderId) {
-            try {
-              const orderDoc = await getDoc(doc(db, 'orders', reviewData.orderId));
-              if (orderDoc.exists()) {
-                const orderData = orderDoc.data();
-                orderInfo = {
-                  id: orderDoc.id,
-                  serviceName: orderData.serviceName || orderData.service?.name || 'Service',
-                  totalAmount: orderData.totalAmount || 0,
-                  status: orderData.status || 'unknown',
-                  createdAt: orderData.createdAt,
-                  completedAt: orderData.completedAt
-                };
-              }
-            } catch (err) {
-              console.error('Error fetching order:', err);
-            }
-          }
-          
-          return {
-            id: docSnapshot.id,
-            ...reviewData,
-            provider: providerInfo,
-            order: orderInfo
-          };
-        })
-      );
+      // Extract all unique provider and order IDs
+      const providerIds = new Set<string>();
+      const orderIds = new Set<string>();
+      
+      querySnapshot.docs.forEach(docSnapshot => {
+        const reviewData = docSnapshot.data();
+        if (reviewData.providerId) providerIds.add(reviewData.providerId);
+        if (reviewData.orderId) orderIds.add(reviewData.orderId);
+      });
+      
+      // Batch fetch providers and orders in parallel (1 query each instead of N)
+      const [providersSnapshot, ordersSnapshot] = await Promise.all([
+        providerIds.size > 0 
+          ? getDocs(query(collection(db, 'serviceProviders'), where('__name__', 'in', Array.from(providerIds).slice(0, 10))))
+          : Promise.resolve(null),
+        orderIds.size > 0
+          ? getDocs(query(collection(db, 'orders'), where('__name__', 'in', Array.from(orderIds).slice(0, 10))))
+          : Promise.resolve(null)
+      ]);
+      
+      // Create lookup maps
+      const providersMap = new Map();
+      const ordersMap = new Map();
+      
+      if (providersSnapshot) {
+        providersSnapshot.docs.forEach(doc => {
+          const data = doc.data();
+          providersMap.set(doc.id, {
+            id: doc.id,
+            name: data.name || data.fullName || 'Service Provider',
+            profileImage: data.profileImage || data.profilePicture || null,
+            rating: data.rating || data.averageRating || 0,
+            phone: data.phone || null
+          });
+        });
+      }
+      
+      if (ordersSnapshot) {
+        ordersSnapshot.docs.forEach(doc => {
+          const data = doc.data();
+          ordersMap.set(doc.id, {
+            id: doc.id,
+            serviceName: data.serviceName || data.service?.name || 'Service',
+            totalAmount: data.totalAmount || 0,
+            createdAt: data.createdAt,
+            completedAt: data.completedAt
+          });
+        });
+      }
+      
+      // Map reviews with fetched data
+      const fetchedReviews = querySnapshot.docs.map(docSnapshot => {
+        const reviewData = docSnapshot.data();
+        return {
+          id: docSnapshot.id,
+          ...reviewData,
+          provider: reviewData.providerId ? (providersMap.get(reviewData.providerId) || null) : null,
+          order: reviewData.orderId ? (ordersMap.get(reviewData.orderId) || null) : null
+        };
+      });
       
       // Sort by date if orderBy didn't work
       fetchedReviews.sort((a: any, b: any) => {
@@ -452,6 +460,53 @@ export default function AccountPage() {
       fetchOrders();
     }
   }, [user]);
+  
+  // Real-time listener for order status changes
+  useEffect(() => {
+    if (!user) return;
+    
+    const ordersQuery = query(
+      collection(db, 'orders'),
+      where('userId', '==', user.uid)
+    );
+    
+    console.log('Setting up real-time listener for orders...');
+    
+    const unsubscribe = onSnapshot(ordersQuery, (snapshot) => {
+      snapshot.docChanges().forEach((change) => {
+        if (change.type === 'modified') {
+          const updatedOrder = { id: change.doc.id, ...change.doc.data() } as any;
+          console.log('📢 Order status changed:', updatedOrder.id, 'New status:', updatedOrder.status);
+          
+          // Check if status changed to partial-completed
+          if (updatedOrder.status === 'partial-completed') {
+            // Show notification
+            setSuccessMessage('⚠️ Service Partially Completed - Payment Required!');
+            setTimeout(() => setSuccessMessage(null), 5000);
+            
+            // Scroll to the order
+            setTimeout(() => {
+              const orderElement = document.getElementById(`order-${updatedOrder.id}`);
+              if (orderElement) {
+                orderElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }
+            }, 500);
+          }
+          
+          // Reload orders to reflect changes
+          console.log('Reloading orders due to status change...');
+          fetchOrders();
+        }
+      });
+    }, (error) => {
+      console.error('Error in real-time listener:', error);
+    });
+    
+    return () => {
+      console.log('Cleaning up real-time listener');
+      unsubscribe();
+    };
+  }, [user]);
 
   // Fetch reviews when reviews tab is active
   useEffect(() => {
@@ -468,114 +523,190 @@ export default function AccountPage() {
     }
   }, [searchParams]);
 
-  // Calculate cancellation charges based on time remaining
+  // Calculate cancellation policy display (wrapper for calculateCancellationFee)
   const calculateCancellationPolicy = (order: any) => {
-    if (!order.scheduling || !order.scheduling.date) {
-      return {
-        canCancel: false,
-        refundPercentage: 0,
-        cancellationFee: order.payment?.total || 0,
-        message: 'Unable to determine service date'
-      };
-    }
+    const cancellationData = calculateCancellationFee(order) || {};
+    const hoursUntilService = typeof cancellationData.hoursUntilService === 'number' ? cancellationData.hoursUntilService : -1;
 
-    const now = new Date();
-    const serviceDate = new Date(order.scheduling.date);
-    const hoursUntilService = (serviceDate.getTime() - now.getTime()) / (1000 * 60 * 60);
-    
-    const totalAmount = order.payment?.total || 0;
-
-    if (hoursUntilService < 0) {
-      return {
-        canCancel: false,
-        refundPercentage: 0,
-        cancellationFee: totalAmount,
-        message: 'Service date has passed'
-      };
-    } else if (hoursUntilService >= 48) {
-      // 48+ hours before service - Full refund
-      return {
-        canCancel: true,
-        refundPercentage: 100,
-        cancellationFee: 0,
-        refundAmount: totalAmount,
-        message: 'Free cancellation - Full refund'
-      };
+    let message = '';
+    if (hoursUntilService >= 48) {
+      message = 'Free Cancellation - Full Refund';
     } else if (hoursUntilService >= 24) {
-      // 24-48 hours before service - 50% refund
-      return {
-        canCancel: true,
-        refundPercentage: 50,
-        cancellationFee: totalAmount * 0.5,
-        refundAmount: totalAmount * 0.5,
-        message: '50% refund (50% cancellation fee)'
-      };
+      message = '50% Refund Available';
     } else if (hoursUntilService >= 6) {
-      // 6-24 hours before service - 25% refund
-      return {
-        canCancel: true,
-        refundPercentage: 25,
-        cancellationFee: totalAmount * 0.75,
-        refundAmount: totalAmount * 0.25,
-        message: '25% refund (75% cancellation fee)'
-      };
+      message = '25% Refund Available';
     } else {
-      // Less than 6 hours - No refund
-      return {
-        canCancel: true,
-        refundPercentage: 0,
-        cancellationFee: totalAmount,
-        refundAmount: 0,
-        message: 'No refund (100% cancellation fee)'
-      };
+      message = 'No Refund Available';
     }
+
+    return {
+      message,
+      refundPercentage: cancellationData.refundPercentage || 0,
+      cancellationFee: cancellationData.fee || 0,
+      refundAmount: cancellationData.refundAmount || 0,
+      hoursUntilService
+    };
   };
 
   // Handle cancel booking click
   const handleCancelClick = (order: any) => {
-    console.log('Cancel clicked for order:', order.id);
-    console.log('Order status:', order.status);
-    console.log('Full order data:', order);
     setSelectedOrder(order);
     setShowCancelModal(true);
     setCancelReason('');
   };
 
-  // Confirm cancellation
-  const handleConfirmCancellation = async () => {
-    if (!selectedOrder || !user) {
-      console.log('Cannot cancel: No selected order or user');
-      return;
+  // Calculate cancellation fee based on service date
+  const calculateCancellationFee = (order: any) => {
+    if (!order.items || order.items.length === 0) {
+      return { fee: 0, refundAmount: 0, refundPercentage: 100 };
     }
 
-    console.log('Starting cancellation for order:', selectedOrder.id);
-    console.log('Current order status:', selectedOrder.status);
+    // Get the earliest service date
+    const serviceDates = order.items
+      .filter((item: any) => item.scheduling?.date)
+      .map((item: any) => new Date(item.scheduling.date));
+    
+    if (serviceDates.length === 0) {
+      return { fee: 0, refundAmount: 0, refundPercentage: 100 };
+    }
+
+    const earliestServiceDate = new Date(Math.min(...serviceDates.map((d: Date) => d.getTime())));
+    const now = new Date();
+    const hoursUntilService = (earliestServiceDate.getTime() - now.getTime()) / (1000 * 60 * 60);
+
+    // Calculate order total
+    const orderTotal = order.items.reduce((sum: number, item: any) => 
+      sum + (item.payment?.total || item.price * item.quantity), 0);
+
+    let refundPercentage = 100;
+    let cancellationFeePercentage = 0;
+
+    // Cancellation policy
+    if (hoursUntilService >= 48) {
+      // 48+ hours: Free cancellation - 100% refund
+      refundPercentage = 100;
+      cancellationFeePercentage = 0;
+    } else if (hoursUntilService >= 24) {
+      // 24-48 hours: 50% cancellation fee - 50% refund
+      refundPercentage = 50;
+      cancellationFeePercentage = 50;
+    } else if (hoursUntilService >= 6) {
+      // 6-24 hours: 75% cancellation fee - 25% refund
+      refundPercentage = 25;
+      cancellationFeePercentage = 75;
+    } else {
+      // Less than 6 hours: 100% cancellation fee - No refund
+      refundPercentage = 0;
+      cancellationFeePercentage = 100;
+    }
+
+    const cancellationFee = Math.round(orderTotal * (cancellationFeePercentage / 100));
+    const refundAmount = Math.round(orderTotal - cancellationFee);
+
+    return { 
+      fee: cancellationFee, 
+      refundAmount, 
+      refundPercentage,
+      orderTotal,
+      hoursUntilService: Math.round(hoursUntilService)
+    };
+  };
+
+  // Confirm cancellation with payment if required
+  const handleConfirmCancellation = async () => {
+    if (!selectedOrder || !user) {
+      return;
+    }
 
     try {
       setCancelLoading(true);
       setError(null);
 
-      const orderRef = doc(db, 'orders', selectedOrder.id);
-      
-      console.log('Updating order to cancelled status...');
-      await updateDoc(orderRef, {
-        status: 'cancelled',
-        cancelledAt: new Date().toISOString(),
-        cancelReason: cancelReason || 'No reason provided',
-        updatedAt: new Date().toISOString()
-      });
+      // Calculate cancellation fee
+      const cancellationData = calculateCancellationFee(selectedOrder);
+      console.log('Cancellation data:', cancellationData);
 
-      console.log('Order cancelled successfully, refreshing orders...');
+      // If cancellation fee exists, initiate payment first
+      if (cancellationData.fee > 0) {
+        console.log(`Cancellation fee: ₹${cancellationData.fee}, initiating PhonePe payment...`);
+        
+        try {
+          // Initiate PhonePe payment for cancellation fee
+          const paymentResponse = await PhonePeService.initiatePayment({
+            orderId: `CANCEL-${selectedOrder.id}`, // Unique cancellation payment ID
+            amount: cancellationData.fee,
+            customerName: selectedOrder.address?.fullName || user?.displayName || 'Customer',
+            customerEmail: selectedOrder.address?.email || user?.email || '',
+            customerPhone: selectedOrder.address?.phone || user?.phoneNumber || '',
+            userId: user.uid,
+            orderData: {
+              type: 'cancellation_fee',
+              originalOrderId: selectedOrder.id,
+              cancellationReason: cancelReason || 'No reason provided',
+              refundAmount: cancellationData.refundAmount,
+              cancellationFee: cancellationData.fee
+            }
+          });
+
+          if (paymentResponse.success) {
+            const redirectUrl = PhonePeService.getRedirectUrl(paymentResponse);
+            
+            if (redirectUrl) {
+              // Store cancellation details in localStorage for post-payment processing
+              localStorage.setItem('pendingCancellation', JSON.stringify({
+                orderId: selectedOrder.id,
+                cancelReason: cancelReason || 'No reason provided',
+                cancellationData,
+                timestamp: new Date().toISOString()
+              }));
+              
+              console.log('✅ Redirecting to PhonePe for cancellation fee payment...');
+              window.location.href = redirectUrl;
+              return; // Exit function as we're redirecting
+            } else {
+              throw new Error('Payment redirect URL not available');
+            }
+          } else {
+            throw new Error(paymentResponse.message || 'Payment initiation failed');
+          }
+        } catch (paymentError: any) {
+          console.error('❌ Payment initiation failed:', paymentError);
+          setError(`Order cannot be cancelled: ${paymentError.message || 'Payment failed'}`);
+          setCancelLoading(false);
+          return; // Don't cancel order if payment fails
+        }
+      } else {
+        // No cancellation fee - proceed with direct cancellation
+        console.log('No cancellation fee, proceeding with free cancellation');
+        
+        const orderRef = doc(db, 'orders', selectedOrder.id);
+        
+        await updateDoc(orderRef, {
+          cancelledAt: new Date().toISOString(),
+          cancelReason: cancelReason || 'No reason provided',
+          cancelledBy: 'user',
+          cancellationFee: 0,
+          refundAmount: cancellationData.refundAmount,
+          refundStatus: 'approved',
+          updatedAt: new Date().toISOString(),
+          items: selectedOrder.items?.map((item: any) => ({
+            ...item,
+            status: 'cancelled',
+            cancelledAt: new Date().toISOString(),
+            cancelReason: cancelReason || 'Cancelled by user'
+          }))
+        });
+
+        console.log('✅ Order cancelled successfully (free cancellation)');
+        
+        await fetchOrders();
+        
+        setShowCancelModal(false);
+        setSelectedOrder(null);
+        setCancelReason('');
+        setSuccessMessage(`Booking cancelled successfully. Refund: ₹${cancellationData.refundAmount}`);
+      }
       
-      // Refresh orders
-      await fetchOrders();
-      
-      setShowCancelModal(false);
-      setSelectedOrder(null);
-      setCancelReason('');
-      setSuccessMessage('Booking cancelled successfully');
-      
-      console.log('Cancellation complete');
     } catch (err) {
       console.error('Error cancelling order:', err);
       setError('Failed to cancel booking. Please try again.');
@@ -620,10 +751,124 @@ export default function AccountPage() {
     }
   };
 
+  // Calculate unpaid amount for an order
+  const calculateUnpaidAmount = (order: any) => {
+    const paidAmount = order.paidAmount || 0;
+    
+    // Calculate total from all items
+    const itemsTotal = order.items?.reduce((sum: number, item: any) => 
+      sum + (item.payment?.total || item.price * item.quantity), 0) || 0;
+    
+    const additionalCharges = order.additionalCharges || [];
+    const additionalTotal = additionalCharges.reduce((sum: number, charge: any) => sum + (charge.amount || 0), 0);
+    
+    const finalAmount = order.finalAmount || (itemsTotal + additionalTotal);
+    
+    return Math.max(0, finalAmount - paidAmount);
+  };
+
+  // Handle Pay Now for unpaid orders
+  const handlePayNow = async (order: any) => {
+    console.log('🔔 Pay Now clicked');
+    console.log('📦 Order details:', order);
+    console.log('👤 User:', user);
+    
+    if (!user) {
+      setError('Please login to make payment');
+      setTimeout(() => setError(null), 5000);
+      return;
+    }
+
+    try {
+      const unpaidAmount = calculateUnpaidAmount(order);
+      console.log('💰 Unpaid amount:', unpaidAmount);
+      
+      if (unpaidAmount <= 0) {
+        setError('No pending payment for this order');
+        setTimeout(() => setError(null), 5000);
+        return;
+      }
+
+      console.log('🚀 Initiating PhonePe payment...');
+      console.log('Payment details:', {
+        orderId: order.id,
+        amount: unpaidAmount,
+        customerName: order.address?.fullName || user?.displayName || 'Customer',
+        customerEmail: order.address?.email || user?.email || '',
+        customerPhone: order.address?.phone || user?.phoneNumber || '',
+        userId: user.uid
+      });
+
+      // Initiate PhonePe payment with order reference
+      const paymentResponse = await PhonePeService.initiatePayment({
+        orderId: order.id, // Use order ID for cross-referencing
+        amount: unpaidAmount,
+        customerName: order.address?.fullName || user?.displayName || 'Customer',
+        customerEmail: order.address?.email || user?.email || '',
+        customerPhone: order.address?.phone || user?.phoneNumber || '',
+        userId: user.uid, // Customer ID for cross-referencing
+      });
+
+      console.log('📡 Payment response:', paymentResponse);
+
+      if (paymentResponse.success) {
+        const redirectUrl = PhonePeService.getRedirectUrl(paymentResponse);
+        console.log('🔗 Redirect URL:', redirectUrl);
+        
+        if (redirectUrl) {
+          console.log('✅ Redirecting to PhonePe...');
+          window.location.href = redirectUrl;
+        } else {
+          console.error('❌ No redirect URL in response');
+          setError('Failed to get payment URL');
+          setTimeout(() => setError(null), 5000);
+        }
+      } else {
+        console.error('❌ Payment initiation failed:', paymentResponse.message);
+        setError(paymentResponse.message || 'Failed to initiate payment');
+        setTimeout(() => setError(null), 5000);
+      }
+    } catch (err: any) {
+      console.error('❌ Payment error:', err);
+      console.error('Error stack:', err.stack);
+      setError(`Payment failed: ${err.message || 'Unknown error'}`);
+      setTimeout(() => setError(null), 5000);
+    }
+  };
+
   // Handle Download Invoice
   const handleDownloadInvoice = (order: any) => {
     console.log('📥 Download Invoice clicked for order:', order.id);
     try {
+      const additionalCharges = order.additionalCharges || [];
+      
+      // Calculate total from items
+      const itemsTotal = order.items?.reduce((sum: number, item: any) => 
+        sum + (item.payment?.total || item.price * item.quantity), 0) || 0;
+      
+      const additionalTotal = additionalCharges.reduce((sum: number, charge: any) => sum + (charge.amount || 0), 0);
+      const finalTotal = order.finalAmount || (itemsTotal + additionalTotal);
+      
+      // Get timeline dates
+      const timeline: any = {
+        placed: order.createdAt
+      };
+      
+      if (order.acceptedAt || order.confirmedAt) {
+        const date = order.acceptedAt || order.confirmedAt;
+        timeline.confirmed = date?.toDate ? date.toDate() : date;
+      }
+      
+      if (order.startedAt || order.serviceStartTime) {
+        const date = order.startedAt || order.serviceStartTime;
+        timeline.started = date?.toDate ? date.toDate() : date;
+      }
+      
+      if (order.completedAt || order.serviceCompletedTime) {
+        const date = order.completedAt || order.serviceCompletedTime;
+        timeline.completed = date?.toDate ? date.toDate() : date;
+      }
+      
       const invoiceData = {
         orderId: order.id,
         orderDate: order.createdAt,
@@ -632,14 +877,19 @@ export default function AccountPage() {
         customerPhone: order.address?.phone || '',
         address: order.address,
         items: order.items || [],
+        additionalCharges: additionalCharges,
         payment: {
-          subtotal: order.payment?.subtotal || 0,
-          tax: order.payment?.tax || 0,
-          total: order.payment?.total || 0,
-          method: order.payment?.method || 'N/A',
-          status: order.payment?.status
+          subtotal: itemsTotal,
+          tax: 0,
+          total: finalTotal,
+          method: order.items?.[0]?.payment?.method || 'N/A',
+          status: order.items?.every((item: any) => item.payment?.status === 'completed') ? 'completed' : 'pending',
+          paidAmount: order.paidAmount || finalTotal
         },
-        scheduling: order.scheduling
+        timeline: timeline,
+        status: order.status,
+        providerName: order.providerName,
+        providerPhone: order.providerPhone
       };
 
       console.log('📄 Calling generateInvoicePDF...');
@@ -698,6 +948,9 @@ export default function AccountPage() {
         displayName: editForm.fullName
       });
       
+      // Force reload user to sync auth state
+      await reload(user);
+      
       await fetchUserProfile();
       setIsEditing(false);
       setSuccessMessage('Profile updated successfully');
@@ -750,6 +1003,9 @@ export default function AccountPage() {
       await updateProfile(user, {
         photoURL: photoURL
       });
+
+      // Force reload user to sync auth state
+      await reload(user);
 
       // Refresh profile
       await fetchUserProfile();
@@ -1191,20 +1447,30 @@ export default function AccountPage() {
                         return false;
                       }
                       
-                      // Check if order has a future date
-                      if (!order.scheduling?.date) {
+                      // Check if any item has a future date
+                      if (!order.items || order.items.length === 0) {
                         return false;
                       }
                       
                       try {
-                        const orderDate = new Date(order.scheduling.date);
-                        return orderDate >= today;
+                        return order.items.some((item: any) => {
+                          if (!item.scheduling?.date) return false;
+                          const itemDate = new Date(item.scheduling.date);
+                          return itemDate >= today;
+                        });
                       } catch (e) {
                         return false;
                       }
-                    }).sort((a, b) => 
-                      new Date(a.scheduling.date).getTime() - new Date(b.scheduling.date).getTime()
-                    );
+                    }).sort((a, b) => {
+                      // Sort by earliest item date
+                      const aDate = Math.min(...a.items
+                        .filter((i: any) => i.scheduling?.date)
+                        .map((i: any) => new Date(i.scheduling.date).getTime()));
+                      const bDate = Math.min(...b.items
+                        .filter((i: any) => i.scheduling?.date)
+                        .map((i: any) => new Date(i.scheduling.date).getTime()));
+                      return aDate - bDate;
+                    });
                     
                     // If no upcoming orders, show the most recent booking
                     const displayOrder = upcomingOrders.length > 0 
@@ -1236,7 +1502,12 @@ export default function AccountPage() {
                                'Booking Requested'}
                             </span>
                             <span className="text-sm text-gray-600">
-                              {displayOrder.scheduling?.date || 'Date not set'}
+                              {(() => {
+                                const dates = displayOrder.items
+                                  ?.filter((i: any) => i.scheduling?.date)
+                                  .map((i: any) => i.scheduling.date);
+                                return dates && dates.length > 0 ? dates[0] : 'Date not set';
+                              })()}
                             </span>
                           </div>
                         </div>
@@ -1484,7 +1755,7 @@ export default function AccountPage() {
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div>
                               <label className="block text-sm font-medium text-gray-700">
-                                Full Name
+                                Full Name *
                               </label>
                               <input
                                 type="text"
@@ -1496,7 +1767,7 @@ export default function AccountPage() {
                             </div>
                             <div>
                               <label className="block text-sm font-medium text-gray-700">
-                                Phone Number
+                                Phone Number *
                               </label>
                               <input
                                 type="tel"
@@ -1509,7 +1780,7 @@ export default function AccountPage() {
                             </div>
                             <div>
                               <label className="block text-sm font-medium text-gray-700">
-                                House Number
+                                House Number *
                               </label>
                               <input
                                 type="text"
@@ -1533,18 +1804,19 @@ export default function AccountPage() {
                             </div>
                             <div>
                               <label className="block text-sm font-medium text-gray-700">
-                                Landmark
+                                Landmark *
                               </label>
                               <input
                                 type="text"
                                 value={newAddress.landmark}
                                 onChange={(e) => setNewAddress({ ...newAddress, landmark: e.target.value })}
                                 className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2"
+                                required
                               />
                             </div>
                             <div>
                               <label className="block text-sm font-medium text-gray-700">
-                                City
+                                City *
                               </label>
                               <input
                                 type="text"
@@ -1556,7 +1828,7 @@ export default function AccountPage() {
                             </div>
                             <div>
                               <label className="block text-sm font-medium text-gray-700">
-                                State
+                                State *
                               </label>
                               <input
                                 type="text"
@@ -1568,7 +1840,7 @@ export default function AccountPage() {
                             </div>
                             <div>
                               <label className="block text-sm font-medium text-gray-700">
-                                Pincode
+                                Pincode *
                               </label>
                               <input
                                 type="text"
@@ -1740,30 +2012,16 @@ export default function AccountPage() {
                               <div className="bg-primary-600 px-4 py-2.5 flex items-center justify-between">
                                 <div className="flex items-center gap-2">
                                   <span className="font-bold text-white text-sm">#{order.id.slice(-8).toUpperCase()}</span>
-                                  <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                                    order.status === 'completed' ? 'bg-green-500 text-white' :
-                                    order.status === 'cancelled' ? 'bg-red-500 text-white' :
-                                    order.status === 'active' ? 'bg-purple-500 text-white' :
-                                    order.status === 'confirmed' ? 'bg-blue-500 text-white' :
-                                    order.status === 'pending' ? 'bg-yellow-500 text-white' :
-                                    'bg-gray-500 text-white'
-                                  }`}>
-                                    {order.status === 'completed' ? 'Completed' :
-                                     order.status === 'cancelled' ? 'Cancelled' :
-                                     order.status === 'active' ? 'Active' :
-                                     order.status === 'confirmed' ? 'Confirmed' :
-                                     order.status === 'pending' ? 'Pending' :
-                                     'Requested'}
-                                  </span>
-                                  {order.payment?.method === 'phonepe' && order.payment?.status && (
+                                  {/* Show overall payment status if items have payment info */}
+                                  {order.items?.[0]?.payment && (
                                     <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                                      order.payment?.status === 'completed' ? 'bg-green-500 text-white' :
-                                      order.payment?.status === 'failed' ? 'bg-red-500 text-white' :
+                                      order.items.every((item: any) => item.payment?.status === 'completed') ? 'bg-green-500 text-white' :
+                                      order.items.some((item: any) => item.payment?.status === 'failed') ? 'bg-red-500 text-white' :
                                       'bg-yellow-500 text-white'
                                     }`}>
-                                      {order.payment?.status === 'completed' ? 'Paid' :
-                                       order.payment?.status === 'failed' ? 'Failed' :
-                                       'Pending'}
+                                      {order.items.every((item: any) => item.payment?.status === 'completed') ? 'All Paid' :
+                                       order.items.some((item: any) => item.payment?.status === 'failed') ? 'Payment Failed' :
+                                       'Payment Pending'}
                                     </span>
                                   )}
                                 </div>
@@ -1774,18 +2032,15 @@ export default function AccountPage() {
                                       day: 'numeric'
                                     }) : ''}
                                   </span>
-                                  {order.scheduling?.date && (
-                                    <span className="text-xs bg-white/20 px-2 py-0.5 rounded">
-                                      📅 {order.scheduling.date} {order.scheduling.time && `• ${order.scheduling.time}`}
-                                    </span>
-                                  )}
                                   <div className="ml-auto">
-                                    <span className="text-xl font-bold">₹{order.payment?.total?.toLocaleString() || '0'}</span>
+                                    <span className="text-xl font-bold">
+                                      ₹{(order.items?.reduce((sum: number, item: any) => sum + (item.payment?.total || item.price * item.quantity), 0) || 0).toLocaleString()}
+                                    </span>
                                     <span className="text-xs ml-1 opacity-80">
-                                      {order.payment?.method === 'card' ? 'Card' :
-                                       order.payment?.method === 'upi' ? 'UPI' :
-                                       order.payment?.method === 'phonepe' ? 'PhonePe' :
-                                       order.payment?.method === 'cod' ? 'COD' : ''}
+                                      {order.items?.[0]?.payment?.method === 'card' ? 'Card' :
+                                       order.items?.[0]?.payment?.method === 'upi' ? 'UPI' :
+                                       order.items?.[0]?.payment?.method === 'phonepe' ? 'PhonePe' :
+                                       order.items?.[0]?.payment?.method === 'pas' ? 'PAS' : ''}
                                     </span>
                                   </div>
                                 </div>
@@ -1794,6 +2049,39 @@ export default function AccountPage() {
                               {/* Compact Content */}
                               <div className="p-4 space-y-3">
                                 
+                                {/* User Cancellation Alert */}
+                                {order.cancelledBy === 'user' && order.cancelReason && (
+                                  <div className="bg-orange-50 border border-orange-200 rounded-lg p-3 flex items-start gap-2">
+                                    <AlertCircle className="h-5 w-5 text-orange-600 flex-shrink-0 mt-0.5" />
+                                    <div className="flex-1">
+                                      <p className="text-sm font-semibold text-orange-900 mb-1">Order Cancelled by You</p>
+                                      <p className="text-xs text-orange-700">{order.cancelReason}</p>
+                                      {order.cancelledAt && (
+                                        <p className="text-xs text-orange-600 mt-1">
+                                          Cancelled on: {new Date(order.cancelledAt).toLocaleString('en-IN')}
+                                        </p>
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
+                                
+                                {/* Payment Failure Alert */}
+                                {order.items?.some((item: any) => item.payment?.status === 'failed') && order.payment?.failureReason && !order.cancelledBy && (
+                                  <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-start gap-2">
+                                    <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+                                    <div className="flex-1">
+                                      <p className="text-sm font-semibold text-red-900 mb-1">Payment Failed</p>
+                                      <p className="text-xs text-red-700">{order.payment.failureReason}</p>
+                                      <button
+                                        onClick={() => navigate(`/checkout?retry=${order.id}`)}
+                                        className="mt-2 text-xs bg-red-600 text-white px-3 py-1 rounded hover:bg-red-700 transition-colors"
+                                      >
+                                        Retry Payment
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
+                                
                                 {/* Services */}
                                 <div>
                                   <h4 className="text-sm font-semibold text-gray-700 mb-2 flex items-center gap-1">
@@ -1801,31 +2089,89 @@ export default function AccountPage() {
                                     Services
                                   </h4>
                                   {order.items?.map((item: any, index: number) => (
-                                    <div key={index} className="flex gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200 mb-2">
-                                      <img
-                                        src={item.image || '/placeholder.jpg'}
-                                        alt={item.name}
-                                        className="w-16 h-16 rounded-lg object-cover flex-shrink-0"
-                                      />
-                                      <div className="flex-1 min-w-0">
-                                        <h5 className="font-semibold text-gray-900 text-sm mb-1">{item.name}</h5>
-                                        <div className="flex items-center gap-3 text-xs text-gray-600">
-                                          <span>Qty: {item.quantity}</span>
-                                          <span>₹{item.price?.toLocaleString()}</span>
-                                          {item.duration && <span>{item.duration}</span>}
-                                        </div>
-                                        {item.addons && item.addons.length > 0 && (
-                                          <div className="mt-2 pt-2 border-t border-gray-300">
-                                            <div className="text-xs font-medium text-gray-700 mb-1">Add-ons:</div>
-                                            {item.addons.map((addon: any, addonIndex: number) => (
-                                              <div key={addonIndex} className="flex items-center justify-between text-xs">
-                                                <span className="text-gray-600">• {addon.name}</span>
-                                                {addon.price && <span className="text-primary-600 font-medium">+₹{addon.price}</span>}
-                                              </div>
-                                            ))}
+                                    <div key={index} className="p-3 bg-gray-50 rounded-lg border border-gray-200 mb-2">
+                                      <div className="flex gap-3 mb-2">
+                                        <img
+                                          src={item.image || '/placeholder.jpg'}
+                                          alt={item.name}
+                                          className="w-16 h-16 rounded-lg object-cover flex-shrink-0"
+                                        />
+                                        <div className="flex-1 min-w-0">
+                                          <div className="flex items-start justify-between mb-1">
+                                            <h5 className="font-semibold text-gray-900 text-sm">{item.name}</h5>
+                                            {item.status && (
+                                              <span 
+                                                className={`px-2 py-0.5 rounded-full text-xs font-medium ml-2 ${
+                                                  item.status === 'completed' ? 'bg-green-100 text-green-700' :
+                                                  item.status === 'active' ? 'bg-purple-100 text-purple-700' :
+                                                  item.status === 'confirmed' ? 'bg-blue-100 text-blue-700' :
+                                                  item.status === 'cancelled' ? 'bg-orange-100 text-orange-700' :
+                                                  'bg-gray-100 text-gray-700'
+                                                }`}
+                                                title={item.status === 'cancelled' && item.cancelReason ? `Reason: ${item.cancelReason}` : ''}
+                                              >
+                                                {item.status === 'completed' ? 'Completed' :
+                                                 item.status === 'active' ? 'In Progress' :
+                                                 item.status === 'confirmed' ? 'Confirmed' :
+                                                 item.status === 'cancelled' ? 'Cancelled' :
+                                                 'Placed'}
+                                              </span>
+                                            )}
                                           </div>
-                                        )}
+                                          <div className="flex items-center gap-3 text-xs text-gray-600">
+                                            <span>Qty: {item.quantity}</span>
+                                            <span>₹{item.price?.toLocaleString()}</span>
+                                            {item.duration && <span>{item.duration}</span>}
+                                          </div>
+                                          {item.addons && item.addons.length > 0 && (
+                                            <div className="mt-2 pt-2 border-t border-gray-300">
+                                              <div className="text-xs font-medium text-gray-700 mb-1">Add-ons:</div>
+                                              {item.addons.map((addon: any, addonIndex: number) => (
+                                                <div key={addonIndex} className="flex items-center justify-between text-xs">
+                                                  <span className="text-gray-600">• {addon.name}</span>
+                                                  {addon.price && <span className="text-primary-600 font-medium">+₹{addon.price}</span>}
+                                                </div>
+                                              ))}
+                                            </div>
+                                          )}
+                                        </div>
                                       </div>
+                                      
+                                      {/* Provider info for confirmed items */}
+                                      {item.providerName && (
+                                        <div className="mt-2 pt-2 border-t border-gray-300">
+                                          <div className="flex items-center gap-2 text-xs">
+                                            <span className="font-medium text-gray-700">Provider:</span>
+                                            <span className="text-gray-600">{item.providerName}</span>
+                                            {item.providerPhone && (
+                                              <span className="text-gray-500">({item.providerPhone})</span>
+                                            )}
+                                          </div>
+                                        </div>
+                                      )}
+                                      
+                                      {/* Item-specific scheduling and payment */}
+                                      {item.scheduling && (
+                                        <div className="mt-2 pt-2 border-t border-gray-300 grid grid-cols-2 gap-2 text-xs">
+                                          <div className="flex items-center gap-1 text-gray-600">
+                                            <Clock className="h-3 w-3" />
+                                            <span>{item.scheduling.date} • {item.scheduling.time}</span>
+                                          </div>
+                                          {item.payment && (
+                                            <div className="flex items-center gap-1 justify-end">
+                                              <span className="font-medium text-gray-900">₹{item.payment.total?.toLocaleString()}</span>
+                                              <span className={`px-1.5 py-0.5 rounded text-xs ${
+                                                item.payment.status === 'completed' ? 'bg-green-100 text-green-700' :
+                                                item.payment.status === 'failed' ? 'bg-red-100 text-red-700' :
+                                                'bg-yellow-100 text-yellow-700'
+                                              }`} title={item.payment.status === 'failed' && item.payment.failureReason ? item.payment.failureReason : ''}>
+                                                {item.payment.status === 'completed' ? 'Paid' :
+                                                 item.payment.status === 'failed' ? 'Failed' : 'Pending'}
+                                              </span>
+                                            </div>
+                                          )}
+                                        </div>
+                                      )}
                                     </div>
                                   ))}
                                 </div>
@@ -1848,7 +2194,7 @@ export default function AccountPage() {
                                 )}
 
                               {/* Service Provider & Timeline */}
-                              {(order.status === 'confirmed' || order.status === 'active' || order.status === 'completed') && 
+                              {(order.status === 'confirmed' || order.status === 'active' || order.status === 'in-progress' || order.status === 'partial-completed' || order.status === 'completed') && 
                                (order.providerName || order.providerPhone) && (
                                 <div>
                                   <h4 className="text-sm font-semibold text-gray-700 mb-2">Service Provider</h4>
@@ -1867,29 +2213,70 @@ export default function AccountPage() {
                                       </div>
                                     </div>
                                     
-                                    {/* Compact Timeline */}
+                                    {/* Complete Timeline with Times */}
                                     {order.createdAt && (
                                       <div className="mt-3 pt-3 border-t border-primary-200 space-y-2 text-xs">
-                                        <div className="flex items-center gap-2 text-gray-600">
-                                          <div className="w-2 h-2 rounded-full bg-blue-500"></div>
-                                          <span>Placed: {new Date(order.createdAt).toLocaleDateString('en-US', {month: 'short', day: 'numeric'})}</span>
+                                        {/* Debug log */}
+                                        {console.log('📅 Timeline Debug:', {
+                                          orderId: order.id,
+                                          status: order.status,
+                                          startedAt: order.startedAt,
+                                          serviceStartTime: order.serviceStartTime,
+                                          hasStarted: !!(order.startedAt || order.serviceStartTime)
+                                        })}
+                                        
+                                        <div className="flex items-start gap-2 text-gray-700">
+                                          <div className="w-2 h-2 rounded-full bg-blue-500 mt-1"></div>
+                                          <div className="flex-1">
+                                            <div className="font-semibold">Order Placed</div>
+                                            <div className="text-gray-500">
+                                              {new Date(order.createdAt).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})} at {new Date(order.createdAt).toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit'})}
+                                            </div>
+                                          </div>
                                         </div>
                                         {(order.acceptedAt || order.confirmedAt) && (
-                                          <div className="flex items-center gap-2 text-gray-600">
-                                            <div className="w-2 h-2 rounded-full bg-indigo-500"></div>
-                                            <span>Confirmed: {new Date((order.acceptedAt || order.confirmedAt)?.toDate ? (order.acceptedAt || order.confirmedAt).toDate() : (order.acceptedAt || order.confirmedAt)).toLocaleDateString('en-US', {month: 'short', day: 'numeric'})}</span>
+                                          <div className="flex items-start gap-2 text-gray-700">
+                                            <div className="w-2 h-2 rounded-full bg-indigo-500 mt-1"></div>
+                                            <div className="flex-1">
+                                              <div className="font-semibold">Order Confirmed</div>
+                                              <div className="text-gray-500">
+                                                {(() => {
+                                                  const date = order.acceptedAt || order.confirmedAt;
+                                                  const dateObj = date?.toDate ? date.toDate() : new Date(date);
+                                                  return `${dateObj.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})} at ${dateObj.toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit'})}`;
+                                                })()}
+                                              </div>
+                                            </div>
                                           </div>
                                         )}
-                                        {(order.status === 'active' || order.status === 'completed') && (order.startedAt || order.serviceStartTime) && (
-                                          <div className="flex items-center gap-2 text-gray-600">
-                                            <div className="w-2 h-2 rounded-full bg-purple-500"></div>
-                                            <span>Started: {new Date((order.startedAt || order.serviceStartTime)?.toDate ? (order.startedAt || order.serviceStartTime).toDate() : (order.startedAt || order.serviceStartTime)).toLocaleDateString('en-US', {month: 'short', day: 'numeric'})}</span>
+                                        {(order.status === 'active' || order.status === 'in-progress' || order.status === 'partial-completed' || order.status === 'completed') && (order.startedAt || order.serviceStartTime) && (
+                                          <div className="flex items-start gap-2 text-gray-700">
+                                            <div className="w-2 h-2 rounded-full bg-purple-500 mt-1"></div>
+                                            <div className="flex-1">
+                                              <div className="font-semibold">Service Started</div>
+                                              <div className="text-gray-500">
+                                                {(() => {
+                                                  const date = order.startedAt || order.serviceStartTime;
+                                                  const dateObj = date?.toDate ? date.toDate() : new Date(date);
+                                                  return `${dateObj.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})} at ${dateObj.toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit'})}`;
+                                                })()}
+                                              </div>
+                                            </div>
                                           </div>
                                         )}
                                         {order.status === 'completed' && (order.completedAt || order.serviceCompletedTime) && (
-                                          <div className="flex items-center gap-2 text-gray-600">
-                                            <div className="w-2 h-2 rounded-full bg-green-500"></div>
-                                            <span>Completed: {new Date((order.completedAt || order.serviceCompletedTime)?.toDate ? (order.completedAt || order.serviceCompletedTime).toDate() : (order.completedAt || order.serviceCompletedTime)).toLocaleDateString('en-US', {month: 'short', day: 'numeric'})}</span>
+                                          <div className="flex items-start gap-2 text-gray-700">
+                                            <div className="w-2 h-2 rounded-full bg-green-500 mt-1"></div>
+                                            <div className="flex-1">
+                                              <div className="font-semibold">Service Completed</div>
+                                              <div className="text-gray-500">
+                                                {(() => {
+                                                  const date = order.completedAt || order.serviceCompletedTime;
+                                                  const dateObj = date?.toDate ? date.toDate() : new Date(date);
+                                                  return `${dateObj.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})} at ${dateObj.toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit'})}`;
+                                                })()}
+                                              </div>
+                                            </div>
                                           </div>
                                         )}
                                       </div>
@@ -1904,57 +2291,167 @@ export default function AccountPage() {
                                     <span className="text-gray-600">Subtotal</span>
                                     <span className="font-medium">₹{order.payment?.subtotal?.toLocaleString() || '0'}</span>
                                   </div>
+                                  
+                                  {/* Additional Charges if exist */}
+                                  {order.additionalCharges && order.additionalCharges.length > 0 && (
+                                    <div className="bg-yellow-50 rounded-lg p-2 my-2 border border-yellow-200">
+                                      <div className="text-xs font-semibold text-yellow-800 mb-1">Additional Charges:</div>
+                                      {order.additionalCharges.map((charge: any, idx: number) => (
+                                        <div key={idx} className="flex items-center justify-between text-xs text-gray-700">
+                                          <span>• {charge.description || charge.name}</span>
+                                          <span className="font-medium">+₹{charge.amount?.toLocaleString() || '0'}</span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                  
                                   <div className="flex items-center justify-between font-bold text-base">
                                     <span>Total</span>
-                                    <span className="text-primary-600">₹{order.payment?.total?.toLocaleString() || '0'}</span>
+                                    <span className="text-primary-600">₹{(
+                                      order.finalAmount || 
+                                      (order.payment?.total || 0) + 
+                                      (Array.isArray(order.additionalCharges) ? order.additionalCharges.reduce((sum: number, c: any) => sum + (c.amount || 0), 0) : 0)
+                                    ).toLocaleString()}</span>
                                   </div>
+                                  
+                                  {/* Payment Status */}
+                                  {(() => {
+                                    const unpaidAmount = calculateUnpaidAmount(order);
+                                    const isPaid = unpaidAmount === 0;
+                                    
+                                    return (
+                                      <div className="flex items-center justify-between text-xs mt-2 pt-2 border-t border-gray-200">
+                                        <span className="text-gray-600">Payment Status:</span>
+                                        {isPaid ? (
+                                          <span className="inline-flex items-center px-2 py-1 rounded-full bg-green-100 text-green-800 font-medium">
+                                            <Check className="h-3 w-3 mr-1" />
+                                            Fully Paid
+                                          </span>
+                                        ) : (
+                                          <span className="inline-flex items-center px-2 py-1 rounded-full bg-yellow-100 text-yellow-800 font-medium">
+                                            <Clock className="h-3 w-3 mr-1" />
+                                            ₹{unpaidAmount.toLocaleString()} Pending
+                                          </span>
+                                        )}
+                                      </div>
+                                    );
+                                  })()}
                                 </div>
                               </div>
 
+                              {/* Pay Now Button - Show for completed/partial-completed orders with unpaid amount */}
+                              {(() => {
+                                const unpaidAmount = calculateUnpaidAmount(order);
+                                const showPayNow = (order.status === 'completed' || order.status === 'partial-completed') && unpaidAmount > 0;
+                                
+                                return showPayNow && (
+                                  <div className={`px-4 py-3 border-t-2 ${
+                                    order.status === 'partial-completed' 
+                                      ? 'bg-gradient-to-r from-orange-50 to-red-50 border-orange-500 animate-pulse'
+                                      : 'bg-gradient-to-r from-yellow-50 to-orange-50 border-yellow-400'
+                                  }`}>
+                                    <div className="flex items-center justify-between mb-2">
+                                      <div>
+                                        <div className="text-sm font-semibold text-gray-900">
+                                          {order.status === 'partial-completed' ? '⚠️ Payment Required to Complete Service' : 'Payment Pending'}
+                                        </div>
+                                        <div className="text-xs text-gray-600">
+                                          {order.status === 'partial-completed' 
+                                            ? 'Service partially completed. Pay now to proceed with completion.'
+                                            : (order.payment?.method === 'cod' || order.payment?.method === 'pas' 
+                                              ? 'Pay After Service (PAS)'
+                                              : 'Additional charges added')}
+                                        </div>
+                                      </div>
+                                      <div className="text-right">
+                                        <div className="text-xs text-gray-600">Amount Due</div>
+                                        <div className="text-lg font-bold text-orange-600">₹{unpaidAmount.toLocaleString()}</div>
+                                      </div>
+                                    </div>
+                                    <button
+                                      onClick={() => handlePayNow(order)}
+                                      className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-orange-500 to-red-500 text-white rounded-lg hover:from-orange-600 hover:to-red-600 transition-all font-bold text-sm shadow-lg hover:shadow-xl"
+                                    >
+                                      <IndianRupee className="h-5 w-5" />
+                                      Pay Now - ₹{unpaidAmount.toLocaleString()}
+                                    </button>
+                                  </div>
+                                );
+                              })()}
+
                               {/* Action Buttons */}
                               <div className="px-4 py-3 bg-gray-50 border-t border-gray-200">
-                                <div className={`grid grid-cols-1 gap-3 ${order.status === 'completed' && !order.feedbackSubmitted ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
-                                  {/* Rebook Button */}
-                                  <button
-                                    onClick={() => handleRebook(order)}
-                                    className="flex items-center justify-center gap-2 px-4 py-2.5 bg-primary-50 text-primary-600 rounded-lg hover:bg-primary-100 transition-colors font-medium text-sm"
-                                  >
-                                    <RefreshCw className="h-4 w-4" />
-                                    Rebook
-                                  </button>
+                                {(() => {
+                                  const showInvoice = order.status === 'completed';
+                                  const showFeedback = order.status === 'completed' && !order.feedbackSubmitted;
+                                  
+                                  // Calculate grid columns dynamically
+                                  let buttonCount = 2; // Rebook + Share (always shown)
+                                  if (showInvoice) buttonCount++;
+                                  if (showFeedback) buttonCount++;
+                                  
+                                  const gridCols = buttonCount === 4 ? 'sm:grid-cols-4' : 
+                                                   buttonCount === 3 ? 'sm:grid-cols-3' : 
+                                                   'sm:grid-cols-2';
+                                  
+                                  return (
+                                    <div className={`grid grid-cols-1 gap-3 ${gridCols}`}>
+                                      {/* Rebook Button */}
+                                      <button
+                                        onClick={() => handleRebook(order)}
+                                        className="flex items-center justify-center gap-2 px-4 py-2.5 bg-primary-50 text-primary-600 rounded-lg hover:bg-primary-100 transition-colors font-medium text-sm"
+                                      >
+                                        <RefreshCw className="h-4 w-4" />
+                                        Rebook
+                                      </button>
 
-                                  {/* Download Invoice Button */}
-                                  <button
-                                    onClick={() => handleDownloadInvoice(order)}
-                                    className="flex items-center justify-center gap-2 px-4 py-2.5 bg-green-50 text-green-600 rounded-lg hover:bg-green-100 transition-colors font-medium text-sm"
-                                  >
-                                    <Download className="h-4 w-4" />
-                                    Invoice
-                                  </button>
+                                      {/* Download Invoice Button - Only show when service is fully completed */}
+                                      {(showInvoice && order.status !== 'partial-completed') && (() => {
+                                        const unpaidAmount = calculateUnpaidAmount(order);
+                                        const isFullyPaid = unpaidAmount === 0;
+                                        
+                                        return (
+                                          <button
+                                            onClick={() => isFullyPaid && handleDownloadInvoice(order)}
+                                            disabled={!isFullyPaid}
+                                            className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg transition-colors font-medium text-sm ${
+                                              isFullyPaid
+                                                ? 'bg-green-50 text-green-600 hover:bg-green-100 cursor-pointer'
+                                                : 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                                            }`}
+                                            title={isFullyPaid ? 'Download Invoice' : 'Complete payment to download invoice'}
+                                          >
+                                            <Download className="h-4 w-4" />
+                                            Invoice
+                                          </button>
+                                        );
+                                      })()}
 
-                                  {/* Share Button */}
-                                  <button
-                                    onClick={() => handleShareOrder(order)}
-                                    className="flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 transition-colors font-medium text-sm"
-                                  >
-                                    <Share2 className="h-4 w-4" />
-                                    Share
-                                  </button>
+                                      {/* Share Button */}
+                                      <button
+                                        onClick={() => handleShareOrder(order)}
+                                        className="flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 transition-colors font-medium text-sm"
+                                      >
+                                        <Share2 className="h-4 w-4" />
+                                        Share
+                                      </button>
 
-                                  {/* Give Feedback Button - Only for completed orders without feedback */}
-                                  {order.status === 'completed' && !order.feedbackSubmitted && (
-                                    <button
-                                      onClick={() => {
-                                        setFeedbackOrder(order);
-                                        setShowFeedbackModal(true);
-                                      }}
-                                      className="flex items-center justify-center gap-2 px-4 py-2.5 bg-purple-50 text-purple-600 rounded-lg hover:bg-purple-100 transition-colors font-medium text-sm"
-                                    >
-                                      <MessageSquare className="h-4 w-4" />
-                                      Give Feedback
-                                    </button>
-                                  )}
-                                </div>
+                                      {/* Give Feedback Button - Only for completed orders without feedback */}
+                                      {showFeedback && (
+                                        <button
+                                          onClick={() => {
+                                            setFeedbackOrder(order);
+                                            setShowFeedbackModal(true);
+                                          }}
+                                          className="flex items-center justify-center gap-2 px-4 py-2.5 bg-purple-50 text-purple-600 rounded-lg hover:bg-purple-100 transition-colors font-medium text-sm"
+                                        >
+                                          <Star className="h-4 w-4" />
+                                          Feedback
+                                        </button>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                               </div>
 
                               {/* Cancel Button - Only show for "Booking Requested" status */}
@@ -2397,7 +2894,10 @@ export default function AccountPage() {
                   disabled={cancelLoading}
                   className="flex-1 px-6 py-3 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {cancelLoading ? 'Cancelling...' : 'Confirm Cancellation'}
+                  {cancelLoading ? 'Processing...' : 
+                   calculateCancellationFee(selectedOrder).fee > 0 
+                     ? `Pay ₹${calculateCancellationFee(selectedOrder).fee} & Cancel`
+                     : 'Confirm Cancellation'}
                 </button>
               </div>
             </div>

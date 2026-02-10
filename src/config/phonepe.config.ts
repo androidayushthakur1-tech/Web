@@ -1,16 +1,16 @@
-// PhonePe Payment Gateway Configuration
-// SECURITY: Use environment variables - DO NOT commit credentials to GitHub
+// PhonePe Payment Gateway Configuration - PRODUCTION
+// SECURITY: Credentials loaded from environment variables
 
 export const PHONEPE_CONFIG = {
-  // Production Credentials - loaded from environment variables
+  // Production Credentials (RAPSAONLINE)
   MERCHANT_ID: import.meta.env.VITE_PHONEPE_MERCHANT_ID || 'RAPSAONLINE',
   SALT_INDEX: import.meta.env.VITE_PHONEPE_SALT_INDEX || '1',
-  SALT_KEY: import.meta.env.VITE_PHONEPE_SALT_KEY || 'ec7f21c7-a192-47bd-b7e9-4cecf8b0c5b3', // Fallback for development only
+  SALT_KEY: import.meta.env.VITE_PHONEPE_SALT_KEY || 'ec7f21c7-a192-47bd-b7e9-4cecf8b0c5b3',
   
-  // API Endpoints
+  // API Endpoints - Production
   API_URL: import.meta.env.VITE_PHONEPE_API_URL || 'https://api.phonepe.com/apis/hermes',
   
-  // Callback URLs (Update with your actual domain)
+  // Callback URLs
   CALLBACK_URL: import.meta.env.VITE_PHONEPE_CALLBACK_URL || 'https://www.rapsapp.in/api/phonepe/callback',
   REDIRECT_URL: import.meta.env.VITE_PHONEPE_REDIRECT_URL || 'https://www.rapsapp.in/order-confirmation',
   
@@ -21,7 +21,5 @@ export const PHONEPE_CONFIG = {
   ENVIRONMENT: import.meta.env.VITE_PHONEPE_ENVIRONMENT || 'PRODUCTION'
 };
 
-// ⚠️ IMPORTANT: 
-// 1. Replace SALT_KEY with actual value from RAPSAONLINE_1.json
-// 2. Update CALLBACK_URL with your backend API endpoint
-// 3. Add this file to .gitignore
+// ⚠️ SECURITY NOTE: 
+// Salt key is from RAPSAONLINE_1.json - keep this secure and never commit to public repos

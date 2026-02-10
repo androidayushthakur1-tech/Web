@@ -47,20 +47,17 @@ export class PhonePeService {
    */
   static async initiatePayment(request: PhonePePaymentRequest & { userId: string }): Promise<PhonePeResponse> {
     try {
-      console.log('Initiating PhonePe Payment:', {
-        orderId: request.orderId,
-        amount: request.amount,
-        userId: request.userId
-      });
-
-      // Call Firebase Cloud Function (no authentication required)
-      const functionUrl = import.meta.env.VITE_CLOUD_FUNCTION_URL || 
-        'https://us-central1-rapsappweb-4f4b6.cloudfunctions.net/initiatePhonePePayment';
+      console.log('🚀 Initiating PhonePe payment request:', request);
+      
+      // Use the correct cloud function URL for this project
+      const functionUrl = 'https://us-central1-rapsappweb-4f4b6.cloudfunctions.net/initiatePhonePePayment';
+      
+      console.log('📡 Calling cloud function:', functionUrl);
 
       const response = await fetch(functionUrl, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
         },
         body: JSON.stringify({
           orderId: request.orderId,
@@ -73,14 +70,22 @@ export class PhonePeService {
         })
       });
 
+      console.log('📨 Response status:', response.status);
+      
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+        const errorText = await response.text();
+        console.error('❌ [PHONEPE] Error response:', errorText);
+        
+        // Check for specific PhonePe authentication errors
+        if (response.status === 401) {
+          throw new Error('PhonePe payment gateway authentication failed. Please contact support or use Pay After Service option.');
+        }
+        
+        throw new Error(`Payment gateway error (${response.status}): ${errorText}`);
       }
 
       const data = await response.json();
-
-      console.log('PhonePe Response:', data);
+      console.log('✅ Payment response data:', data);
 
       if (data.success && data.data?.instrumentResponse?.redirectInfo) {
         return {
@@ -93,10 +98,10 @@ export class PhonePeService {
       }
       
     } catch (error: any) {
-      console.error('PhonePe Payment Error:', error);
+      console.error('❌ PhonePe Payment Error:', error);
       return {
         success: false,
-        message: error.message || 'Failed to initiate payment. Please try again or use Cash on Delivery.'
+        message: error.message || 'Failed to initiate payment. Please try again or use Pay After Service.'
       };
     }
   }
@@ -106,8 +111,6 @@ export class PhonePeService {
    */
   static async verifyPayment(merchantTransactionId: string): Promise<PhonePeResponse> {
     try {
-      console.log('Verifying PhonePe Payment:', merchantTransactionId);
-
       // Get the current user's ID token for authentication
       // Call Firebase Cloud Function (no authentication required)
       const functionUrl = import.meta.env.VITE_VERIFY_FUNCTION_URL || 
@@ -129,8 +132,6 @@ export class PhonePeService {
       }
 
       const data = await response.json();
-
-      console.log('PhonePe Verification Response:', data);
 
       return {
         success: data.success,

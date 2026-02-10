@@ -20,6 +20,7 @@ import { useServices, usePackages, useCategories, type ServicePackage } from '..
 import LoadingSpinner from '../components/LoadingSpinner';
 import PackagesSection from '../components/PackagesSection';
 import AnimatedCounter from '../components/AnimatedCounter';
+import { generateReviews, getReviewStats } from '../utils/reviewGenerator';
 
 // Import admin setup utilities and expose to window
 import adminSetup from '../utils/adminSetup';
@@ -383,8 +384,16 @@ function ServiceFinder() {
                     <div className="flex items-center gap-3 mb-3 text-xs text-gray-600">
                       <div className="flex items-center gap-1">
                         <Star className="h-3.5 w-3.5 text-yellow-400 fill-current" />
-                        <span className="font-semibold text-gray-900">{service.rating}</span>
-                        <span className="text-gray-500">({service.reviewCount || service.reviews || 0})</span>
+                        {(() => {
+                          const reviews = generateReviews(service.id);
+                          const stats = getReviewStats(reviews);
+                          return (
+                            <>
+                              <span className="font-semibold text-gray-900">{stats.avgRating.toFixed(1)}</span>
+                              <span className="text-gray-500">({stats.totalReviews})</span>
+                            </>
+                          );
+                        })()}
                       </div>
                       <div className="h-3 w-px bg-gray-300"></div>
                       <div className="flex items-center gap-1">
@@ -499,8 +508,16 @@ function ServiceFinder() {
                     <div className="flex items-center gap-3 mb-3 text-xs text-gray-600">
                       <div className="flex items-center gap-1">
                         <Star className="h-3.5 w-3.5 text-yellow-400 fill-current" />
-                        <span className="font-semibold text-gray-900">{service.rating}</span>
-                        <span className="text-gray-500">({service.reviewCount || service.reviews || 0})</span>
+                        {(() => {
+                          const reviews = generateReviews(service.id);
+                          const stats = getReviewStats(reviews);
+                          return (
+                            <>
+                              <span className="font-semibold text-gray-900">{stats.avgRating.toFixed(1)}</span>
+                              <span className="text-gray-500">({stats.totalReviews})</span>
+                            </>
+                          );
+                        })()}
                       </div>
                       <div className="h-3 w-px bg-gray-300"></div>
                       <div className="flex items-center gap-1">

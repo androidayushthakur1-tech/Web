@@ -9,22 +9,36 @@ interface InvoiceData {
   customerPhone: string;
   address: any;
   items: any[];
+  additionalCharges?: Array<{
+    description?: string;
+    name?: string;
+    amount: number;
+  }>;
   payment: {
     subtotal: number;
     tax: number;
     total: number;
     method: string;
     status?: string;
+    paidAmount?: number;
   };
   scheduling?: {
     date: string;
     time: string;
   };
+  timeline?: {
+    placed?: any;
+    confirmed?: any;
+    started?: any;
+    completed?: any;
+  };
+  status?: string;
+  providerName?: string;
+  providerPhone?: string;
 }
 
 export const generateInvoicePDF = (invoiceData: InvoiceData) => {
   try {
-    console.log('🎯 Generating PDF invoice...', invoiceData);
     const doc = new jsPDF();
     
     // Company Header
@@ -69,6 +83,7 @@ export const generateInvoicePDF = (invoiceData: InvoiceData) => {
   doc.text(invoiceData.customerPhone, 20, 72);
   
   // Service Address
+  let addressEndY = 82;
   if (invoiceData.address) {
     doc.text('Service Address:', 20, 82);
     const addressLines = [
@@ -84,6 +99,7 @@ export const generateInvoicePDF = (invoiceData: InvoiceData) => {
       doc.text(line, 20, yPos);
       yPos += 5;
     });
+    addressEndY = yPos;
   }
   
   // Service Schedule
@@ -96,8 +112,72 @@ export const generateInvoicePDF = (invoiceData: InvoiceData) => {
     doc.text(`Time: ${invoiceData.scheduling.time}`, 120, 92);
   }
   
+  // Service Provider (if available)
+  let providerYPos = invoiceData.scheduling ? 100 : 82;
+  if (invoiceData.providerName || invoiceData.providerPhone) {
+    doc.setFontSize(10);
+    doc.setTextColor(0, 0, 0);
+    doc.text('Service Provider:', 120, providerYPos);
+    doc.setTextColor(100, 100, 100);
+    if (invoiceData.providerName) {
+      doc.text(invoiceData.providerName, 120, providerYPos + 5);
+    }
+    if (invoiceData.providerPhone) {
+      doc.text(invoiceData.providerPhone, 120, providerYPos + 10);
+    }
+  }
+  
+  // Status Timeline (if available)
+  let timelineStartY = Math.max(addressEndY + 5, 115);
+  if (invoiceData.timeline && Object.keys(invoiceData.timeline).length > 0) {
+    doc.setFontSize(11);
+    doc.setTextColor(0, 0, 0);
+    doc.text('Order Timeline:', 20, timelineStartY);
+    
+    doc.setFontSize(9);
+    let currentY = timelineStartY + 6;
+    
+    if (invoiceData.timeline.placed) {
+      const placedDate = new Date(invoiceData.timeline.placed);
+      doc.setTextColor(59, 130, 246); // Blue
+      doc.text('● Order Placed:', 25, currentY);
+      doc.setTextColor(100, 100, 100);
+      doc.text(`${placedDate.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})} at ${placedDate.toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit'})}`, 60, currentY);
+      currentY += 5;
+    }
+    
+    if (invoiceData.timeline.confirmed) {
+      const confirmedDate = new Date(invoiceData.timeline.confirmed);
+      doc.setTextColor(99, 102, 241); // Indigo
+      doc.text('● Order Confirmed:', 25, currentY);
+      doc.setTextColor(100, 100, 100);
+      doc.text(`${confirmedDate.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})} at ${confirmedDate.toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit'})}`, 60, currentY);
+      currentY += 5;
+    }
+    
+    if (invoiceData.timeline.started) {
+      const startedDate = new Date(invoiceData.timeline.started);
+      doc.setTextColor(168, 85, 247); // Purple
+      doc.text('● Service Started:', 25, currentY);
+      doc.setTextColor(100, 100, 100);
+      doc.text(`${startedDate.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})} at ${startedDate.toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit'})}`, 60, currentY);
+      currentY += 5;
+    }
+    
+    if (invoiceData.timeline.completed) {
+      const completedDate = new Date(invoiceData.timeline.completed);
+      doc.setTextColor(34, 197, 94); // Green
+      doc.text('● Service Completed:', 25, currentY);
+      doc.setTextColor(100, 100, 100);
+      doc.text(`${completedDate.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})} at ${completedDate.toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit'})}`, 60, currentY);
+      currentY += 5;
+    }
+    
+    timelineStartY = currentY + 5;
+  }
+  
   // Items Table
-  const tableStartY = invoiceData.address ? 110 : 95;
+  const tableStartY = Math.max(timelineStartY, invoiceData.address ? 130 : 115);
   
   const tableData = invoiceData.items.map((item, index) => {
     const addonsText = item.addons && item.addons.length > 0
@@ -138,7 +218,7 @@ export const generateInvoicePDF = (invoiceData: InvoiceData) => {
   });
   
   // Payment Summary
-  const finalY = (doc as any).lastAutoTable.finalY + 10;
+  let finalY = (doc as any).lastAutoTable.finalY + 10;
   
   doc.setFontSize(10);
   doc.setTextColor(100, 100, 100);
@@ -146,17 +226,61 @@ export const generateInvoicePDF = (invoiceData: InvoiceData) => {
   // Subtotal
   doc.text('Subtotal:', 130, finalY);
   doc.text(`₹${invoiceData.payment.subtotal.toLocaleString()}`, 185, finalY, { align: 'right' });
+  finalY += 6;
   
-  // Tax
-  doc.text('GST (18%):', 130, finalY + 6);
-  doc.text(`₹${invoiceData.payment.tax.toLocaleString()}`, 185, finalY + 6, { align: 'right' });
+  // Tax (if exists)
+  if (invoiceData.payment.tax > 0) {
+    doc.text('GST (18%):', 130, finalY);
+    doc.text(`₹${invoiceData.payment.tax.toLocaleString()}`, 185, finalY, { align: 'right' });
+    finalY += 6;
+  }
+  
+  // Additional Charges (if exists)
+  if (invoiceData.additionalCharges && invoiceData.additionalCharges.length > 0) {
+    doc.setFontSize(10);
+    doc.setTextColor(200, 100, 0); // Orange color
+    doc.text('Additional Charges:', 130, finalY);
+    finalY += 5;
+    
+    doc.setFontSize(9);
+    doc.setTextColor(100, 100, 100);
+    invoiceData.additionalCharges.forEach((charge) => {
+      const description = charge.description || charge.name || 'Additional Service';
+      doc.text(`  • ${description}`, 130, finalY);
+      doc.text(`₹${charge.amount.toLocaleString()}`, 185, finalY, { align: 'right' });
+      finalY += 5;
+    });
+    finalY += 1;
+  }
   
   // Total
   doc.setFontSize(12);
   doc.setTextColor(0, 0, 0);
   doc.setFont('helvetica', 'bold');
-  doc.text('Total Amount:', 130, finalY + 15);
-  doc.text(`₹${invoiceData.payment.total.toLocaleString()}`, 185, finalY + 15, { align: 'right' });
+  doc.text('Total Amount:', 130, finalY);
+  doc.text(`₹${invoiceData.payment.total.toLocaleString()}`, 185, finalY, { align: 'right' });
+  
+  // Payment Status
+  finalY += 8;
+  doc.setFontSize(10);
+  if (invoiceData.payment.status === 'completed') {
+    doc.setTextColor(34, 197, 94); // Green
+    doc.text('✓ PAID IN FULL', 130, finalY);
+  } else {
+    const paidAmount = invoiceData.payment.paidAmount || 0;
+    const unpaidAmount = invoiceData.payment.total - paidAmount;
+    
+    if (paidAmount > 0) {
+      doc.setTextColor(100, 100, 100);
+      doc.text(`Paid: ₹${paidAmount.toLocaleString()}`, 130, finalY);
+      finalY += 5;
+      doc.setTextColor(239, 68, 68); // Red
+      doc.text(`Pending: ₹${unpaidAmount.toLocaleString()}`, 130, finalY);
+    } else {
+      doc.setTextColor(239, 68, 68); // Red
+      doc.text('PAYMENT PENDING', 130, finalY);
+    }
+  }
   
   // Footer
   doc.setFontSize(8);

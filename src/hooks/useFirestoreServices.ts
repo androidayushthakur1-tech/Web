@@ -61,6 +61,7 @@ export interface FirestoreService {
   metaDescription?: string;
   
   // Status
+  status?: string;
   isActive?: boolean;
   createdAt?: string;
   updatedAt?: string;
@@ -83,7 +84,21 @@ export interface FirestoreCategory {
   updatedAt?: string;
 }
 
-// Hook to fetch all services
+// In-memory cache for services (5 minutes)
+const servicesCache: { data: FirestoreService[] | null; timestamp: number | null } = {
+  data: null,
+  timestamp: null
+};
+
+// In-memory cache for categories (5 minutes)
+const categoriesCache: { data: FirestoreCategory[] | null; timestamp: number | null } = {
+  data: null,
+  timestamp: null
+};
+
+const CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
+
+// Hook to fetch all services (with caching)
 export const useServices = () => {
   const [services, setServices] = useState<FirestoreService[]>([]);
   const [loading, setLoading] = useState(true);
@@ -93,20 +108,35 @@ export const useServices = () => {
     const fetchServices = async () => {
       try {
         setLoading(true);
+        
+        // Check cache first
+        const now = Date.now();
+        if (servicesCache.data && servicesCache.timestamp && (now - servicesCache.timestamp < CACHE_DURATION)) {
+          setServices(servicesCache.data);
+          setLoading(false);
+          return;
+        }
+        
         const servicesRef = collection(db, 'services');
-        // Try ordered query first (newest first). If it fails (missing field/index), fallback to unordered fetch.
+        // Try ordered query first
         try {
           const q = query(servicesRef, orderBy('createdAt', 'desc'));
           const snapshot = await getDocs(q);
-          console.log('[useServices] fetched services (ordered) count=', snapshot.size);
           const servicesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as FirestoreService[];
+          
+          // Update cache
+          servicesCache.data = servicesData;
+          servicesCache.timestamp = Date.now();
+          
           setServices(servicesData);
         } catch (orderedErr) {
-          // orderedErr may be unknown type in TS; stringify for safe logging
-          console.warn('[useServices] ordered query failed, falling back to unordered fetch:', String(orderedErr));
           const snapshot = await getDocs(servicesRef);
-          console.log('[useServices] fetched services (unordered) count=', snapshot.size);
           const servicesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as FirestoreService[];
+          
+          // Update cache
+          servicesCache.data = servicesData;
+          servicesCache.timestamp = Date.now();
+          
           setServices(servicesData);
         }
         setError(null);
@@ -210,7 +240,7 @@ export const useService = (serviceId: string | undefined) => {
   return { service, loading, error };
 };
 
-// Hook to fetch all categories
+// Hook to fetch all categories (with caching)
 export const useCategories = () => {
   const [categories, setCategories] = useState<FirestoreCategory[]>([]);
   const [loading, setLoading] = useState(true);
@@ -220,17 +250,24 @@ export const useCategories = () => {
     const fetchCategories = async () => {
       try {
         setLoading(true);
+        
+        // Check cache first
+        const now = Date.now();
+        if (categoriesCache.data && categoriesCache.timestamp && (now - categoriesCache.timestamp < CACHE_DURATION)) {
+          setCategories(categoriesCache.data);
+          setLoading(false);
+          return;
+        }
+        
         const categoriesRef = collection(db, 'categories');
-        // Don't use orderBy to avoid filtering out documents without 'order' field
         const snapshot = await getDocs(categoriesRef);
-        console.log('[useCategories] fetched categories count=', snapshot.size);
         
         const categoriesData = snapshot.docs.map(doc => ({
           id: doc.id,
           ...doc.data()
         })) as FirestoreCategory[];
         
-        // Sort in memory by order field (if exists), otherwise by name
+        // Sort in memory by order field
         categoriesData.sort((a, b) => {
           if (a.order !== undefined && b.order !== undefined) {
             return a.order - b.order;
@@ -240,7 +277,10 @@ export const useCategories = () => {
           return a.name.localeCompare(b.name);
         });
         
-        console.log('[useCategories] categories loaded:', categoriesData.length, 'items');
+        // Update cache
+        categoriesCache.data = categoriesData;
+        categoriesCache.timestamp = Date.now();
+        
         setCategories(categoriesData);
         setError(null);
       } catch (err) {

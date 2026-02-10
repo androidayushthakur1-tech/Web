@@ -60,7 +60,7 @@ async function sendEmail(to, subject, html) {
         console.error("Error sending email:", error);
     }
 }
-// PhonePe Configuration
+// PhonePe Configuration - PRODUCTION
 const PHONEPE_CONFIG = {
     MERCHANT_ID: "RAPSAONLINE",
     SALT_KEY: "ec7f21c7-a192-47bd-b7e9-4cecf8b0c5b3",
@@ -80,7 +80,7 @@ function generateChecksum(payload, endpoint) {
  * Cloud Function: Initiate PhonePe Payment
  */
 exports.initiatePhonePePayment = functions.https.onRequest(async (request, response) => {
-    var _a;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j;
     // Set CORS headers
     response.set("Access-Control-Allow-Origin", "*");
     response.set("Access-Control-Allow-Methods", "POST, OPTIONS");
@@ -184,10 +184,17 @@ exports.initiatePhonePePayment = functions.https.onRequest(async (request, respo
     }
     catch (error) {
         console.error("PhonePe Payment Initiation Error:", error);
+        console.error("Error details:", (_a = error.response) === null || _a === void 0 ? void 0 : _a.data);
+        // Check for PhonePe API authentication errors
+        const isAuthError = ((_b = error.response) === null || _b === void 0 ? void 0 : _b.status) === 401 ||
+            ((_e = (_d = (_c = error.response) === null || _c === void 0 ? void 0 : _c.data) === null || _d === void 0 ? void 0 : _d.message) === null || _e === void 0 ? void 0 : _e.includes('authentication')) ||
+            ((_h = (_g = (_f = error.response) === null || _f === void 0 ? void 0 : _f.data) === null || _g === void 0 ? void 0 : _g.message) === null || _h === void 0 ? void 0 : _h.includes('Unauthorized'));
         response.status(500).send({
             success: false,
-            message: error.message || "Failed to initiate payment",
-            error: ((_a = error.response) === null || _a === void 0 ? void 0 : _a.data) || error.message,
+            message: isAuthError
+                ? "PhonePe merchant authentication failed. Please use Pay After Service option."
+                : error.message || "Failed to initiate payment",
+            error: ((_j = error.response) === null || _j === void 0 ? void 0 : _j.data) || error.message,
         });
     }
 });
@@ -195,7 +202,7 @@ exports.initiatePhonePePayment = functions.https.onRequest(async (request, respo
  * Cloud Function: Verify PhonePe Payment Status
  */
 exports.verifyPhonePePayment = functions.https.onRequest(async (request, response) => {
-    var _a;
+    var _a, _b;
     // Set CORS headers
     response.set("Access-Control-Allow-Origin", "*");
     response.set("Access-Control-Allow-Methods", "POST, OPTIONS");
@@ -252,16 +259,25 @@ exports.verifyPhonePePayment = functions.https.onRequest(async (request, respons
             const transactionDoc = await transactionRef.get();
             const transactionData = transactionDoc.data();
             if (transactionData === null || transactionData === void 0 ? void 0 : transactionData.orderId) {
-                await admin.firestore()
+                // Get the order to update paidAmount
+                const orderRef = admin.firestore()
                     .collection("orders")
-                    .doc(transactionData.orderId)
-                    .update({
+                    .doc(transactionData.orderId);
+                const orderDoc = await orderRef.get();
+                const orderData = orderDoc.data();
+                // Calculate new paidAmount
+                const previousPaidAmount = (orderData === null || orderData === void 0 ? void 0 : orderData.paidAmount) || ((_a = orderData === null || orderData === void 0 ? void 0 : orderData.payment) === null || _a === void 0 ? void 0 : _a.paidAmount) || 0;
+                const newPaymentAmount = transactionData.amount || 0;
+                const totalPaidAmount = previousPaidAmount + newPaymentAmount;
+                await orderRef.update({
                     "payment.status": "completed",
                     "payment.transactionId": merchantTransactionId,
                     "payment.completedAt": admin.firestore.FieldValue.serverTimestamp(),
+                    paidAmount: totalPaidAmount,
+                    "payment.paidAmount": totalPaidAmount,
                     status: "placed",
                 });
-                console.log(`Order ${transactionData.orderId} marked as placed`);
+                console.log(`Order ${transactionData.orderId} marked as placed with paidAmount: ${totalPaidAmount}`);
             }
         }
         response.status(200).send({
@@ -275,7 +291,7 @@ exports.verifyPhonePePayment = functions.https.onRequest(async (request, respons
         response.status(500).send({
             success: false,
             message: error.message || "Failed to verify payment",
-            error: ((_a = error.response) === null || _a === void 0 ? void 0 : _a.data) || error.message,
+            error: ((_b = error.response) === null || _b === void 0 ? void 0 : _b.data) || error.message,
         });
     }
 });
@@ -283,7 +299,7 @@ exports.verifyPhonePePayment = functions.https.onRequest(async (request, respons
  * Cloud Function: PhonePe Payment Callback Webhook
  */
 exports.phonepeCallback = functions.https.onRequest(async (request, response) => {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _0;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _0, _1;
     try {
         console.log("PhonePe Callback Received:", request.body);
         const { response: callbackResponse } = request.body;
@@ -332,29 +348,38 @@ exports.phonepeCallback = functions.https.onRequest(async (request, response) =>
             const transactionDoc = await transactionRef.get();
             const transactionData = transactionDoc.data();
             if (transactionData === null || transactionData === void 0 ? void 0 : transactionData.orderId) {
-                // Update order status to "placed" (admin will manually confirm later)
-                await admin.firestore()
+                // Get the order to update paidAmount
+                const orderRef = admin.firestore()
                     .collection("orders")
-                    .doc(transactionData.orderId)
-                    .update({
+                    .doc(transactionData.orderId);
+                const orderDoc = await orderRef.get();
+                const orderData = orderDoc.data();
+                // Calculate new paidAmount
+                const previousPaidAmount = (orderData === null || orderData === void 0 ? void 0 : orderData.paidAmount) || ((_b = orderData === null || orderData === void 0 ? void 0 : orderData.payment) === null || _b === void 0 ? void 0 : _b.paidAmount) || 0;
+                const newPaymentAmount = transactionData.amount || 0;
+                const totalPaidAmount = previousPaidAmount + newPaymentAmount;
+                // Update order status to "placed" (admin will manually confirm later)
+                await orderRef.update({
                     "payment.status": "completed",
                     "payment.transactionId": merchantTransactionId,
                     "payment.completedAt": admin.firestore.FieldValue.serverTimestamp(),
+                    paidAmount: totalPaidAmount,
+                    "payment.paidAmount": totalPaidAmount,
                     status: "placed",
                 });
-                console.log(`Order ${transactionData.orderId} placed via callback`);
+                console.log(`Order ${transactionData.orderId} placed via callback with paidAmount: ${totalPaidAmount}`);
                 // Get order details for email
-                const orderDoc = await admin.firestore()
+                const updatedOrderDoc = await admin.firestore()
                     .collection("orders")
                     .doc(transactionData.orderId)
                     .get();
-                const orderData = orderDoc.data();
-                if (orderData) {
+                const updatedOrderData = updatedOrderDoc.data();
+                if (updatedOrderData) {
                     // Send order placed email to customer
-                    const customerEmail = ((_b = orderData.address) === null || _b === void 0 ? void 0 : _b.email) || transactionData.customerEmail;
+                    const customerEmail = ((_c = updatedOrderData.address) === null || _c === void 0 ? void 0 : _c.email) || transactionData.customerEmail;
                     if (customerEmail) {
                         // Generate items list for email
-                        const itemsList = ((_c = orderData.items) === null || _c === void 0 ? void 0 : _c.map((item) => `
+                        const itemsList = ((_d = updatedOrderData.items) === null || _d === void 0 ? void 0 : _d.map((item) => `
                 <tr>
                   <td style="padding: 10px; border-bottom: 1px solid #eee;">${item.name}</td>
                   <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: center;">${item.quantity}</td>
@@ -368,7 +393,7 @@ exports.phonepeCallback = functions.https.onRequest(async (request, response) =>
                   </div>
                   
                   <div style="padding: 30px; background: #f9f9f9;">
-                    <h2 style="color: #333;">Hello ${((_d = orderData.address) === null || _d === void 0 ? void 0 : _d.fullName) || 'Customer'},</h2>
+                    <h2 style="color: #333;">Hello ${((_e = updatedOrderData.address) === null || _e === void 0 ? void 0 : _e.fullName) || 'Customer'},</h2>
                     <p style="color: #666; line-height: 1.6;">Thank you for choosing RAPSAPP! Your order has been placed successfully and payment received.</p>
                     
                     <div style="background: white; padding: 20px; border-radius: 10px; margin: 20px 0; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
@@ -403,18 +428,18 @@ exports.phonepeCallback = functions.https.onRequest(async (request, response) =>
 
                     <div style="background: white; padding: 20px; border-radius: 10px; margin: 20px 0; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
                       <h3 style="color: #667eea; margin-top: 0;">Appointment Schedule</h3>
-                      <p><strong>📅 Date:</strong> ${((_e = orderData.scheduling) === null || _e === void 0 ? void 0 : _e.date) || 'Not specified'}</p>
-                      <p><strong>⏰ Time:</strong> ${((_f = orderData.scheduling) === null || _f === void 0 ? void 0 : _f.time) || 'Not specified'}</p>
+                      <p><strong>📅 Date:</strong> ${((_f = updatedOrderData.scheduling) === null || _f === void 0 ? void 0 : _f.date) || 'Not specified'}</p>
+                      <p><strong>⏰ Time:</strong> ${((_g = updatedOrderData.scheduling) === null || _g === void 0 ? void 0 : _g.time) || 'Not specified'}</p>
                     </div>
 
                     <div style="background: white; padding: 20px; border-radius: 10px; margin: 20px 0; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
                       <h3 style="color: #667eea; margin-top: 0;">Service Address</h3>
                       <p style="color: #666; line-height: 1.8;">
-                        ${(_g = orderData.address) === null || _g === void 0 ? void 0 : _g.fullName}<br>
-                        ${(_h = orderData.address) === null || _h === void 0 ? void 0 : _h.phone}<br>
-                        ${((_j = orderData.address) === null || _j === void 0 ? void 0 : _j.address) || ((_k = orderData.address) === null || _k === void 0 ? void 0 : _k.streetAddress) || ''}<br>
-                        ${((_l = orderData.address) === null || _l === void 0 ? void 0 : _l.city) || ''}, ${((_m = orderData.address) === null || _m === void 0 ? void 0 : _m.state) || ''}<br>
-                        ${((_o = orderData.address) === null || _o === void 0 ? void 0 : _o.pincode) || ''}
+                        ${(_h = updatedOrderData.address) === null || _h === void 0 ? void 0 : _h.fullName}<br>
+                        ${(_j = updatedOrderData.address) === null || _j === void 0 ? void 0 : _j.phone}<br>
+                        ${((_k = updatedOrderData.address) === null || _k === void 0 ? void 0 : _k.address) || ((_l = updatedOrderData.address) === null || _l === void 0 ? void 0 : _l.streetAddress) || ''}<br>
+                        ${((_m = updatedOrderData.address) === null || _m === void 0 ? void 0 : _m.city) || ''}, ${((_o = updatedOrderData.address) === null || _o === void 0 ? void 0 : _o.state) || ''}<br>
+                        ${((_p = updatedOrderData.address) === null || _p === void 0 ? void 0 : _p.pincode) || ''}
                       </p>
                     </div>
 
@@ -442,7 +467,7 @@ exports.phonepeCallback = functions.https.onRequest(async (request, response) =>
                 `);
                     }
                     // Send notification to admin
-                    const adminItemsList = ((_p = orderData.items) === null || _p === void 0 ? void 0 : _p.map((item) => `
+                    const adminItemsList = ((_q = orderData.items) === null || _q === void 0 ? void 0 : _q.map((item) => `
               <tr>
                 <td style="padding: 10px; border-bottom: 1px solid #eee;">${item.name}</td>
                 <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: center;">${item.quantity}</td>
@@ -463,19 +488,19 @@ exports.phonepeCallback = functions.https.onRequest(async (request, response) =>
 
                   <div style="background: white; padding: 20px; border-radius: 10px; margin: 20px 0; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
                     <h3 style="color: #dc2626; margin-top: 0;">Customer Information</h3>
-                    <p><strong>Name:</strong> ${(_q = orderData.address) === null || _q === void 0 ? void 0 : _q.fullName}</p>
-                    <p><strong>Phone:</strong> <a href="tel:${(_r = orderData.address) === null || _r === void 0 ? void 0 : _r.phone}" style="color: #dc2626; font-size: 18px; text-decoration: none;">${(_s = orderData.address) === null || _s === void 0 ? void 0 : _s.phone}</a></p>
+                    <p><strong>Name:</strong> ${(_r = orderData.address) === null || _r === void 0 ? void 0 : _r.fullName}</p>
+                    <p><strong>Phone:</strong> <a href="tel:${(_s = orderData.address) === null || _s === void 0 ? void 0 : _s.phone}" style="color: #dc2626; font-size: 18px; text-decoration: none;">${(_t = orderData.address) === null || _t === void 0 ? void 0 : _t.phone}</a></p>
                     <p><strong>Email:</strong> <a href="mailto:${customerEmail}" style="color: #dc2626;">${customerEmail}</a></p>
                     <p><strong>Address:</strong><br>
-                      ${((_t = orderData.address) === null || _t === void 0 ? void 0 : _t.address) || ((_u = orderData.address) === null || _u === void 0 ? void 0 : _u.streetAddress) || ''}<br>
-                      ${((_v = orderData.address) === null || _v === void 0 ? void 0 : _v.city) || ''}, ${((_w = orderData.address) === null || _w === void 0 ? void 0 : _w.state) || ''} - ${((_x = orderData.address) === null || _x === void 0 ? void 0 : _x.pincode) || ''}
+                      ${((_u = orderData.address) === null || _u === void 0 ? void 0 : _u.address) || ((_v = orderData.address) === null || _v === void 0 ? void 0 : _v.streetAddress) || ''}<br>
+                      ${((_w = orderData.address) === null || _w === void 0 ? void 0 : _w.city) || ''}, ${((_x = orderData.address) === null || _x === void 0 ? void 0 : _x.state) || ''} - ${((_y = orderData.address) === null || _y === void 0 ? void 0 : _y.pincode) || ''}
                     </p>
                   </div>
 
                   <div style="background: white; padding: 20px; border-radius: 10px; margin: 20px 0; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
                     <h3 style="color: #dc2626; margin-top: 0;">Appointment Schedule</h3>
-                    <p style="font-size: 18px;"><strong>📅 Date:</strong> <span style="color: #dc2626;">${((_y = orderData.scheduling) === null || _y === void 0 ? void 0 : _y.date) || 'Not specified'}</span></p>
-                    <p style="font-size: 18px;"><strong>⏰ Time:</strong> <span style="color: #dc2626;">${((_z = orderData.scheduling) === null || _z === void 0 ? void 0 : _z.time) || 'Not specified'}</span></p>
+                    <p style="font-size: 18px;"><strong>📅 Date:</strong> <span style="color: #dc2626;">${((_z = orderData.scheduling) === null || _z === void 0 ? void 0 : _z.date) || 'Not specified'}</span></p>
+                    <p style="font-size: 18px;"><strong>⏰ Time:</strong> <span style="color: #dc2626;">${((_0 = orderData.scheduling) === null || _0 === void 0 ? void 0 : _0.time) || 'Not specified'}</span></p>
                   </div>
 
                   <div style="background: white; padding: 20px; border-radius: 10px; margin: 20px 0; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
@@ -512,7 +537,7 @@ exports.phonepeCallback = functions.https.onRequest(async (request, response) =>
                   <div style="background: #fef3c7; border-left: 4px solid #f59e0b; padding: 20px; margin: 20px 0;">
                     <h3 style="color: #f59e0b; margin-top: 0;">⚠️ Next Steps:</h3>
                     <ol style="color: #666; line-height: 2;">
-                      <li>Call customer to confirm appointment: <strong>${(_0 = orderData.address) === null || _0 === void 0 ? void 0 : _0.phone}</strong></li>
+                      <li>Call customer to confirm appointment: <strong>${(_1 = orderData.address) === null || _1 === void 0 ? void 0 : _1.phone}</strong></li>
                       <li>Assign service professional</li>
                       <li>Update order status to "Confirmed" in Firebase</li>
                       <li>Send confirmation SMS/WhatsApp to customer</li>

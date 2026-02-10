@@ -38,14 +38,18 @@ export default function Services() {
     }
   };
 
-  // Helper function to get service count for a category
+  // Helper function to get service count for a category (only count active services)
   const getServiceCount = (categoryId: string) => {
-    return services.filter(s => s.categoryId === categoryId || s.category === categoryId).length;
+    return services.filter(s => 
+      s.categoryId === categoryId && s.isActive !== false
+    ).length;
   };
 
   // Helper function to calculate average rating for a category
   const getCategoryRating = (categoryId: string) => {
-    const categoryServices = services.filter(s => s.categoryId === categoryId || s.category === categoryId);
+    const categoryServices = services.filter(s => 
+      s.categoryId === categoryId && s.isActive !== false
+    );
     if (categoryServices.length === 0) return null;
     
     const totalRating = categoryServices.reduce((sum, service) => sum + (service.rating || 0), 0);

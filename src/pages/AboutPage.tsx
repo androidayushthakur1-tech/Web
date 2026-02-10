@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import ceoImage from '../assets/images/ceo.jpeg';
 import ctoImage from '../assets/images/cto.jpeg';
+import aboutus from '../assets/images/aboutus.png';
 import AnimatedCounter from '../components/AnimatedCounter';
 import { useCategories } from '../hooks/useFirestoreServices';
 
@@ -82,13 +83,13 @@ export default function AboutPage() {
                   From Vision to <span className="text-primary-600">Reality</span>
                 </h2>
                 <div className="space-y-4 md:space-y-6">
-                  <p className="text-sm md:text-base lg:text-lg text-gray-600 leading-relaxed">
+                  <p className="text-sm md:text-base lg:text-lg text-gray-600 leading-relaxed text-justify">
                     Founded in 2024, RAPSAPP began with a simple yet powerful vision: to make professional 
                     home services accessible to everyone. We noticed the gap between skilled service providers 
                     and customers who needed their expertise, and decided to bridge it with cutting-edge 
                     technology and unwavering trust.
                   </p>
-                  <p className="text-sm md:text-base lg:text-lg text-gray-600 leading-relaxed">
+                  <p className="text-sm md:text-base lg:text-lg text-gray-600 leading-relaxed text-justify">
                     What started as a small team with big dreams has now grown into the most trusted home 
                     services platform in Bilaspur, Himachal Pradesh and surrounding areas. We've served over 5,000 happy 
                     customers and work with 1000+ verified professionals who share our commitment to excellence.
@@ -119,7 +120,7 @@ export default function AboutPage() {
             >
               <div className="relative">
                 <img
-                  src="https://images.unsplash.com/photo-1600880292203-757bb62b4baf?auto=format&fit=crop&w=500&h=400&q=80"
+                  src={aboutus}
                   alt="Professional team working"
                   className="rounded-xl md:rounded-2xl shadow-2xl w-full"
                 />

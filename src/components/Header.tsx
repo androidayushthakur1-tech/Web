@@ -7,6 +7,7 @@ import { useCart } from '../contexts/CartContext';
 import { useServices } from '../hooks/useFirestoreServices';
 import logo from '../assets/images/logo.png';
 import MobileAccountDialog from './MobileAccountDialog';
+import CategoryNavbar from './CategoryNavbar';
 
   export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -392,7 +393,15 @@ import MobileAccountDialog from './MobileAccountDialog';
                   onClick={() => setShowUserDropdown(!showUserDropdown)}
                   className="flex items-center space-x-2 bg-primary-600 text-white px-4 py-2 rounded-lg hover:bg-primary-700 transition-colors font-medium"
                 >
-                  <User className="h-5 w-5" />
+                  {user?.photoURL ? (
+                    <img 
+                      src={user.photoURL} 
+                      alt={user.displayName || 'User'}
+                      className="h-6 w-6 rounded-full object-cover border-2 border-white/30"
+                    />
+                  ) : (
+                    <User className="h-5 w-5" />
+                  )}
                   <span>Hello, {user?.displayName?.split(' ')[0] || 'Guest'}</span>
                   <ChevronDown className={`h-4 w-4 transition-transform ${showUserDropdown ? 'rotate-180' : ''}`} />
                 </button>
@@ -402,8 +411,23 @@ import MobileAccountDialog from './MobileAccountDialog';
                     {user ? (
                       <>
                         <div className="px-4 py-3 border-b border-gray-200">
-                          <p className="text-sm font-semibold text-gray-900">{user.displayName || 'User'}</p>
-                          <p className="text-xs text-gray-500 truncate">{user.email}</p>
+                          <div className="flex items-center space-x-3">
+                            {user.photoURL ? (
+                              <img 
+                                src={user.photoURL} 
+                                alt={user.displayName || 'User'}
+                                className="h-10 w-10 rounded-full object-cover border-2 border-primary-200"
+                              />
+                            ) : (
+                              <div className="h-10 w-10 rounded-full bg-primary-100 flex items-center justify-center">
+                                <UserCircle className="h-6 w-6 text-primary-600" />
+                              </div>
+                            )}
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-semibold text-gray-900 truncate">{user.displayName || 'User'}</p>
+                              <p className="text-xs text-gray-500 truncate">{user.email}</p>
+                            </div>
+                          </div>
                         </div>
                         <Link
                           to="/account?tab=profile"
@@ -600,9 +624,17 @@ import MobileAccountDialog from './MobileAccountDialog';
                   <>
                     <div className="px-4 py-4 bg-gradient-to-br from-primary-500 to-purple-600 rounded-xl shadow-lg text-white">
                       <div className="flex items-center space-x-3">
-                        <div className="bg-white/20 backdrop-blur-sm p-2 rounded-full">
-                          <UserCircle className="h-6 w-6 text-white" />
-                        </div>
+                        {user.photoURL ? (
+                          <img 
+                            src={user.photoURL} 
+                            alt={user.displayName || 'User'}
+                            className="h-10 w-10 rounded-full object-cover border-2 border-white/30"
+                          />
+                        ) : (
+                          <div className="bg-white/20 backdrop-blur-sm p-2 rounded-full">
+                            <UserCircle className="h-6 w-6 text-white" />
+                          </div>
+                        )}
                         <div className="flex-1">
                           <p className="text-sm font-bold">{user.displayName || 'User'}</p>
                           <p className="text-xs text-white/80 truncate">{user.email}</p>
@@ -691,6 +723,9 @@ import MobileAccountDialog from './MobileAccountDialog';
         onClose={() => setShowMobileAccountDialog(false)} 
       />
     </header>
+    
+    {/* Categories Navigation Bar */}
+    <CategoryNavbar />
     </>
   );
 }

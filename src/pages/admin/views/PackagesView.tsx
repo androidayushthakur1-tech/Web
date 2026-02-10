@@ -10,6 +10,7 @@ import LoadingSpinner from '../../../components/LoadingSpinner';
 import { useToast } from '../../../hooks/useToast';
 import { ToastContainer } from '../../../components/Toast';
 import { packagesToAdd, addAllPackages } from '../../../utils/addPackages';
+import { fixAllPackageSavings } from '../../../utils/fixPackageSavings';
 
 interface ServicePackage {
   id?: string;
@@ -98,10 +99,11 @@ export default function PackagesView() {
     
     const totalServicePrice = formData.serviceIds.reduce((sum, serviceId) => {
       const service = services.find(s => s.id === serviceId);
-      return sum + (service?.price || 0);
+      const price = service?.price ?? 0;
+      return sum + Number(price);
     }, 0);
-    
-    return totalServicePrice - parseFloat(formData.price);
+
+    return Number(totalServicePrice) - parseFloat(formData.price);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -237,6 +239,31 @@ export default function PackagesView() {
     }
   };
 
+  const handleFixPackageSavings = async () => {
+    if (!confirm('This will recalculate and update savings for all packages in the database. Continue?')) {
+      return;
+    }
+
+    try {
+      setActionLoading(true);
+      toast.info('Fixing package savings... Please wait');
+      
+      const result = await fixAllPackageSavings();
+      
+      if (result.success) {
+        await loadData();
+        toast.success(`Successfully updated ${result.updated} packages! Check console for details.`);
+      } else {
+        toast.error('Failed to fix package savings. Check console for details.');
+      }
+    } catch (error) {
+      console.error('Error fixing savings:', error);
+      toast.error(`Error fixing savings: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const resetForm = () => {
     setEditingPackage(null);
     setFormData({
@@ -296,6 +323,15 @@ export default function PackagesView() {
           <p className="text-gray-600 mt-2 ml-14">Bundle multiple services and offer special deals</p>
         </div>
         <div className="flex gap-3">
+          <button
+            onClick={handleFixPackageSavings}
+            disabled={actionLoading}
+            className="px-4 py-3 bg-gradient-to-r from-orange-600 to-red-600 text-white rounded-xl hover:from-orange-700 hover:to-red-700 font-semibold flex items-center gap-2 shadow-lg hover:shadow-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            title="Recalculate savings for all packages"
+          >
+            <Sparkles className="h-5 w-5" />
+            Fix Savings
+          </button>
           <button
             onClick={handleAddAllPackages}
             disabled={actionLoading}
@@ -437,7 +473,7 @@ export default function PackagesView() {
                       <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-green-100 to-emerald-100">
                         <Sparkles className="h-3.5 w-3.5 text-green-600" />
                         <span className="text-sm font-bold text-green-700">
-                          ₹{pkg.savings || 0}
+                          ₹{Number(pkg.savings || 0).toLocaleString('en-IN')}
                         </span>
                       </div>
                     </td>

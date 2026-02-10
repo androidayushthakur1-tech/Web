@@ -15,6 +15,23 @@ import { db } from '../../../config/firebase';
 import StatsCard from '../../../components/admin/StatsCard';
 import LoadingSpinner from '../../../components/LoadingSpinner';
 
+// In-memory cache for dashboard data (5 minutes)
+const dashboardCache: {
+  stats: any | null;
+  recentOrders: any[] | null;
+  recentFeedback: any[] | null;
+  activeOrders: any[] | null;
+  timestamp: number | null;
+} = {
+  stats: null,
+  recentOrders: null,
+  recentFeedback: null,
+  activeOrders: null,
+  timestamp: null
+};
+
+const CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
+
 export default function DashboardView() {
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({
@@ -39,36 +56,42 @@ export default function DashboardView() {
   const loadDashboardData = async () => {
     try {
       setLoading(true);
-      console.log('Loading dashboard data...');
-
+      
+      // Check cache first (5 minute cache)
+      let now = Date.now();
+      if (dashboardCache.stats && dashboardCache.timestamp && 
+          (now - dashboardCache.timestamp < CACHE_DURATION)) {
+        setStats(dashboardCache.stats);
+        setRecentOrders(dashboardCache.recentOrders || []);
+        setRecentFeedback(dashboardCache.recentFeedback || []);
+        setActiveOrdersList(dashboardCache.activeOrders || []);
+        setLoading(false);
+        return;
+      }
+      
       // Load users count
       const usersSnapshot = await getDocs(collection(db, 'users'));
       const totalUsers = usersSnapshot.size;
-      console.log('Total users:', totalUsers);
 
       // Load orders
       const ordersSnapshot = await getDocs(collection(db, 'orders'));
       const orders = ordersSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
       const totalOrders = orders.length;
-      console.log('Total orders:', totalOrders);
 
       // Calculate revenue
       const totalRevenue = orders.reduce((sum, order: any) => {
         return sum + (order.payment?.total || order.totalAmount || 0);
       }, 0);
-      console.log('Total revenue:', totalRevenue);
 
       // Count active and completed orders (including 'active' status)
       const activeOrders = orders.filter((o: any) => 
         ['pending', 'confirmed', 'in-progress', 'active'].includes(o.status)
       ).length;
       const completedOrders = orders.filter((o: any) => o.status === 'completed').length;
-      console.log('Active orders:', activeOrders, 'Completed:', completedOrders);
 
       // Load services count
       const servicesSnapshot = await getDocs(collection(db, 'services'));
       const totalServices = servicesSnapshot.size;
-      console.log('Total services:', totalServices);
 
       // Load service providers
       const serviceProvidersSnapshot = await getDocs(collection(db, 'serviceProviders'));
@@ -79,10 +102,9 @@ export default function DashboardView() {
       const activeServiceProviders = serviceProviders.filter((p: any) => 
         p.status === 'active' || p.isActive === true || p.available === true
       ).length;
-      console.log('Total service providers:', totalServiceProviders, 'Active:', activeServiceProviders);
 
       // Load feedback from ALL 4 categories
-      const now = new Date().getTime();
+      now = new Date().getTime();
       const oneDayInMs = 24 * 60 * 60 * 1000;
       
       const [
@@ -170,7 +192,6 @@ export default function DashboardView() {
       });
       
       const newFeedback = trulyNewFeedback.length;
-      console.log('New feedback from all categories (less than 24h):', newFeedback);
 
       // Get recent orders (last 5) with timestamps
       const sortedOrders = orders.map((order: any) => {
@@ -216,7 +237,7 @@ export default function DashboardView() {
         .sort((a: any, b: any) => b.timestamp - a.timestamp)
         .slice(0, 5);
 
-      setStats({
+      const newStats = {
         totalUsers,
         totalOrders,
         totalRevenue,
@@ -225,13 +246,19 @@ export default function DashboardView() {
         activeServiceProviders,
         activeOrders,
         completedOrders,
-      });
-
+      };
+      
+      setStats(newStats);
       setRecentOrders(sortedOrders);
       setRecentFeedback(sortedFeedback);
       setActiveOrdersList(activeOrdersFiltered);
-
-      console.log('Dashboard data loaded successfully!');
+      
+      // Update cache
+      dashboardCache.stats = newStats;
+      dashboardCache.recentOrders = sortedOrders;
+      dashboardCache.recentFeedback = sortedFeedback;
+      dashboardCache.activeOrders = activeOrdersFiltered;
+      dashboardCache.timestamp = Date.now();
     } catch (error) {
       console.error('Error loading dashboard data:', error);
       alert('Failed to load dashboard data: ' + (error as Error).message);

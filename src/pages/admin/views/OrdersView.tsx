@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { collection, getDocs, updateDoc, doc, getDoc } from 'firebase/firestore';
+import { collection, getDocs, updateDoc, doc, getDoc, query, where } from 'firebase/firestore';
 import { db } from '../../../config/firebase';
 import { ShoppingCart, Search, Calendar, DollarSign, User, MapPin, Clock, X, CheckCircle, XCircle, Eye } from 'lucide-react';
 import LoadingSpinner from '../../../components/LoadingSpinner';
@@ -40,18 +40,9 @@ export default function OrdersView() {
   const loadOrders = async () => {
     try {
       setLoading(true);
-      console.log('Loading orders from Firestore...');
       const snapshot = await getDocs(collection(db, 'orders'));
-      console.log('Orders snapshot size:', snapshot.size);
       const ordersData = snapshot.docs.map(doc => {
         const data = doc.data();
-        console.log('Order data:', doc.id, data);
-        console.log('Provider fields:', {
-          providerId: data.providerId,
-          serviceProviderId: data.serviceProviderId,
-          providerName: data.providerName,
-          serviceProviderName: data.serviceProviderName
-        });
         return {
           id: doc.id,
           ...data
@@ -65,7 +56,6 @@ export default function OrdersView() {
         return dateB - dateA;
       });
 
-      console.log('Total orders loaded:', ordersData.length);
       setOrders(ordersData);
 
       // Fetch service provider details for all orders with provider IDs
@@ -90,27 +80,33 @@ export default function OrdersView() {
       });
 
       if (providerIds.size === 0) {
-        console.log('No service providers to fetch');
         return;
       }
 
-      console.log(`Fetching ${providerIds.size} service providers...`);
       const providersMap: Record<string, any> = {};
 
-      for (const providerId of Array.from(providerIds)) {
+      // Batch fetch providers using 'in' query (max 10 IDs per query)
+      const providerIdsArray = Array.from(providerIds);
+      
+      // Process in chunks of 10 (Firestore 'in' limit)
+      for (let i = 0; i < providerIdsArray.length; i += 10) {
+        const chunk = providerIdsArray.slice(i, i + 10);
         try {
-          const providerDoc = await getDoc(doc(db, 'serviceProviders', providerId));
-          if (providerDoc.exists()) {
-            providersMap[providerId] = {
-              id: providerDoc.id,
-              ...providerDoc.data()
+          const providersQuery = query(
+            collection(db, 'serviceProviders'),
+            where('__name__', 'in', chunk)
+          );
+          
+          const snapshot = await getDocs(providersQuery);
+          snapshot.docs.forEach(doc => {
+            providersMap[doc.id] = {
+              id: doc.id,
+              ...doc.data()
             };
-            console.log(`Loaded provider ${providerId}:`, providersMap[providerId]);
-          } else {
-            console.warn(`Service provider ${providerId} not found`);
-          }
+          });
+          console.log(`Loaded ${snapshot.size} providers from chunk`);
         } catch (err) {
-          console.error(`Error fetching provider ${providerId}:`, err);
+          console.error(`Error fetching provider chunk:`, err);
         }
       }
 
@@ -121,7 +117,7 @@ export default function OrdersView() {
     }
   };
 
-  const updateOrderStatus = async (orderId: string, status: 'placed' | 'pending' | 'confirmed' | 'active' | 'completed' | 'cancelled' | 'cancelledByUser' | 'cancelledByProvider') => {
+  const updateOrderStatus = async (orderId: string, status: 'placed' | 'pending' | 'confirmed' | 'active' | 'partial-completed' | 'completed' | 'cancelled' | 'cancelledByUser' | 'cancelledByProvider') => {
     try {
       setActionLoading(true);
       const timestamp = new Date().toISOString();
@@ -135,6 +131,8 @@ export default function OrdersView() {
         updateData.confirmedAt = timestamp;
       } else if (status === 'active') {
         updateData.activeAt = timestamp;
+      } else if (status === 'partial-completed') {
+        updateData.partialCompletedAt = timestamp;
       } else if (status === 'completed') {
         updateData.completedAt = timestamp;
       } else if (status === 'placed') {
@@ -163,12 +161,102 @@ export default function OrdersView() {
     }
   };
 
+  // Update individual item status within an order
+  const updateItemStatus = async (
+    orderId: string, 
+    itemIndex: number, 
+    status: 'placed' | 'confirmed' | 'active' | 'completed' | 'cancelled',
+    providerId?: string,
+    providerName?: string,
+    providerPhone?: string
+  ) => {
+    try {
+      setActionLoading(true);
+      const timestamp = new Date().toISOString();
+      
+      // Get current order
+      const orderRef = doc(db, 'orders', orderId);
+      const orderSnap = await getDoc(orderRef);
+      
+      if (!orderSnap.exists()) {
+        throw new Error('Order not found');
+      }
+      
+      const orderData = orderSnap.data();
+      const items = [...(orderData.items || [])];
+      
+      if (itemIndex >= items.length) {
+        throw new Error('Item not found');
+      }
+      
+      // Update item status
+      items[itemIndex] = {
+        ...items[itemIndex],
+        status,
+        ...(providerId && { providerId }),
+        ...(providerName && { providerName }),
+        ...(providerPhone && { providerPhone }),
+      };
+      
+      // Add timestamp
+      if (status === 'confirmed') {
+        items[itemIndex].confirmedAt = timestamp;
+      } else if (status === 'active') {
+        items[itemIndex].startedAt = timestamp;
+      } else if (status === 'completed') {
+        items[itemIndex].completedAt = timestamp;
+      } else if (status === 'cancelled') {
+        items[itemIndex].cancelledAt = timestamp;
+      }
+      
+      // Determine overall order status based on all items
+      const allCompleted = items.every((item: any) => item.status === 'completed');
+      const allCancelled = items.every((item: any) => item.status === 'cancelled');
+      const someCompleted = items.some((item: any) => item.status === 'completed');
+      const someActive = items.some((item: any) => item.status === 'active');
+      const someConfirmed = items.some((item: any) => item.status === 'confirmed');
+      
+      let overallStatus = orderData.status;
+      if (allCompleted) {
+        overallStatus = 'completed';
+      } else if (allCancelled) {
+        overallStatus = 'cancelled';
+      } else if (someActive) {
+        overallStatus = 'active';
+      } else if (someConfirmed) {
+        overallStatus = 'confirmed';
+      } else if (someCompleted) {
+        overallStatus = 'partial-completed';
+      }
+      
+      // Update order
+      await updateDoc(orderRef, {
+        items,
+        status: overallStatus,
+        updatedAt: timestamp
+      });
+      
+      await loadOrders();
+      alert(`Item status updated to ${status}`);
+      window.location.reload();
+    } catch (error) {
+      console.error('Error updating item status:', error);
+      alert('Failed to update item status: ' + (error as Error).message);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const getStatusBadge = (status: string) => {
+    // Normalize 'in-progress' to 'active'
+    const normalizedStatus = status === 'in-progress' ? 'active' : status;
+    
     const styles = {
       placed: 'bg-blue-100 text-blue-800',
       pending: 'bg-yellow-100 text-yellow-800',
       confirmed: 'bg-indigo-100 text-indigo-800',
       active: 'bg-purple-100 text-purple-800',
+      'partial-completed': 'bg-orange-100 text-orange-800',
       completed: 'bg-green-100 text-green-800',
       cancelled: 'bg-red-100 text-red-800',
       cancelledByUser: 'bg-orange-100 text-orange-800',
@@ -180,7 +268,8 @@ export default function OrdersView() {
       placed: 'Placed',
       pending: 'Pending',
       confirmed: 'Confirmed',
-      active: 'Active',
+      active: 'In Progress',
+      'partial-completed': 'Partial Completed',
       completed: 'Completed',
       cancelled: 'Cancelled',
       cancelledByUser: 'Cancelled by User',
@@ -188,8 +277,8 @@ export default function OrdersView() {
     };
     
     return (
-      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${styles[status as keyof typeof styles] || 'bg-gray-100 text-gray-800'}`}>
-        {displayNames[status] || status.charAt(0).toUpperCase() + status.slice(1)}
+      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${styles[normalizedStatus as keyof typeof styles] || 'bg-gray-100 text-gray-800'}`}>
+        {displayNames[normalizedStatus] || normalizedStatus.charAt(0).toUpperCase() + normalizedStatus.slice(1)}
       </span>
     );
   };
@@ -618,12 +707,42 @@ export default function OrdersView() {
                             {/* Service Header */}
                             <div className="flex items-start justify-between mb-3 pb-3 border-b border-gray-200">
                               <div className="flex-1">
-                                <h4 className="font-semibold text-gray-900 text-base">{item.name}</h4>
+                                <div className="flex items-center gap-2 mb-1">
+                                  <h4 className="font-semibold text-gray-900 text-base">{item.name}</h4>
+                                  {/* Item Status Badge */}
+                                  {item.status && (
+                                    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                                      item.status === 'completed' ? 'bg-green-100 text-green-800' :
+                                      item.status === 'active' ? 'bg-purple-100 text-purple-800' :
+                                      item.status === 'confirmed' ? 'bg-blue-100 text-blue-800' :
+                                      item.status === 'cancelled' ? 'bg-red-100 text-red-800' :
+                                      'bg-gray-100 text-gray-800'
+                                    }`}>
+                                      {item.status === 'completed' ? 'Completed' :
+                                       item.status === 'active' ? 'In Progress' :
+                                       item.status === 'confirmed' ? 'Confirmed' :
+                                       item.status === 'cancelled' ? 'Cancelled' :
+                                       'Placed'}
+                                    </span>
+                                  )}
+                                </div>
                                 {(item.category || selectedOrder.serviceCategory || selectedOrder.category) && (
                                   <p className="text-sm text-gray-600 mt-1">
                                     <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
                                       {item.category || selectedOrder.serviceCategory || selectedOrder.category}
                                     </span>
+                                  </p>
+                                )}
+                                {/* Scheduling Info */}
+                                {item.scheduling && (
+                                  <p className="text-xs text-gray-600 mt-2">
+                                    📅 {item.scheduling.date} • {item.scheduling.time}
+                                  </p>
+                                )}
+                                {/* Provider Info */}
+                                {item.providerName && (
+                                  <p className="text-xs text-gray-600 mt-1">
+                                    👤 Provider: {item.providerName} {item.providerPhone && `(${item.providerPhone})`}
                                   </p>
                                 )}
                               </div>
@@ -717,6 +836,59 @@ export default function OrdersView() {
                                     ).toLocaleString()}
                                   </span>
                                 </div>
+                              </div>
+                            </div>
+                            
+                            {/* Item Status Management Actions */}
+                            <div className="mt-3 pt-3 border-t border-gray-200">
+                              <p className="text-xs font-semibold text-gray-700 mb-2">Item Actions:</p>
+                              <div className="flex flex-wrap gap-2">
+                                {(!item.status || item.status === 'placed') && (
+                                  <button
+                                    onClick={() => {
+                                      const provider = prompt('Enter Provider Name:');
+                                      const phone = prompt('Enter Provider Phone:');
+                                      if (provider) {
+                                        updateItemStatus(selectedOrder.id, index, 'confirmed', undefined, provider, phone || undefined);
+                                      }
+                                    }}
+                                    disabled={actionLoading}
+                                    className="px-3 py-1 bg-blue-500 text-white text-xs rounded hover:bg-blue-600 disabled:opacity-50"
+                                  >
+                                    Confirm & Assign Provider
+                                  </button>
+                                )}
+                                {item.status === 'confirmed' && (
+                                  <button
+                                    onClick={() => updateItemStatus(selectedOrder.id, index, 'active')}
+                                    disabled={actionLoading}
+                                    className="px-3 py-1 bg-purple-500 text-white text-xs rounded hover:bg-purple-600 disabled:opacity-50"
+                                  >
+                                    Start Service
+                                  </button>
+                                )}
+                                {item.status === 'active' && (
+                                  <button
+                                    onClick={() => updateItemStatus(selectedOrder.id, index, 'completed')}
+                                    disabled={actionLoading}
+                                    className="px-3 py-1 bg-green-500 text-white text-xs rounded hover:bg-green-600 disabled:opacity-50"
+                                  >
+                                    Mark Complete
+                                  </button>
+                                )}
+                                {item.status !== 'completed' && item.status !== 'cancelled' && (
+                                  <button
+                                    onClick={() => {
+                                      if (confirm('Are you sure you want to cancel this service item?')) {
+                                        updateItemStatus(selectedOrder.id, index, 'cancelled');
+                                      }
+                                    }}
+                                    disabled={actionLoading}
+                                    className="px-3 py-1 bg-red-500 text-white text-xs rounded hover:bg-red-600 disabled:opacity-50"
+                                  >
+                                    Cancel Item
+                                  </button>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -1246,8 +1418,34 @@ export default function OrdersView() {
                           </button>
                         )}
                         
-                        {/* For Active orders - can Complete */}
+                        {/* For Active orders - can mark Partial Completed or Complete */}
                         {selectedOrder.status === 'active' && (
+                          <div className="space-y-2">
+                            <button
+                              onClick={() => {
+                                updateOrderStatus(selectedOrder.id, 'partial-completed');
+                                setSelectedOrder(null);
+                              }}
+                              disabled={actionLoading}
+                              className="w-full px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 font-medium disabled:opacity-50 transition-colors text-sm"
+                            >
+                              ⚠️ Mark as Partial Completed (Requires Payment)
+                            </button>
+                            <button
+                              onClick={() => {
+                                updateOrderStatus(selectedOrder.id, 'completed');
+                                setSelectedOrder(null);
+                              }}
+                              disabled={actionLoading}
+                              className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 font-medium disabled:opacity-50 transition-colors text-sm"
+                            >
+                              ✓ Mark as Completed
+                            </button>
+                          </div>
+                        )}
+                        
+                        {/* For Partial Completed orders - can Complete after payment */}
+                        {selectedOrder.status === 'partial-completed' && (
                           <button
                             onClick={() => {
                               updateOrderStatus(selectedOrder.id, 'completed');
@@ -1256,8 +1454,7 @@ export default function OrdersView() {
                             disabled={actionLoading}
                             className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 font-medium disabled:opacity-50 transition-colors text-sm"
                           >
-                            <CheckCircle className="h-4 w-4 inline mr-1" />
-                            Mark as Completed
+                            ✓ Complete Service (Payment Received)
                           </button>
                         )}
                         

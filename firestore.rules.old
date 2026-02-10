@@ -1,0 +1,350 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===== UNIFIED RULES FOR BOTH WEBSITE AND MOBILE APP =====
+    // This file contains security rules for both platforms
+    // DO NOT remove rules without verifying both platforms still work
+    
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    // Check if user is admin (for website)
+    function isAdmin() {
+      return isSignedIn() && 
+             exists(/databases/$(database)/documents/adminUsers/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/adminUsers/$(request.auth.uid)).data.isActive == true;
+    }
+    
+    // Check if user is super admin (for mobile app)
+    function isSuperAdmin() {
+      return isSignedIn() && 
+             exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'super_admin';
+    }
+    
+    // Combined admin check - either website admin or mobile app super admin
+    function isAnyAdmin() {
+      return isAdmin() || isSuperAdmin();
+    }
+    
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Admin Users Collection (Website) - Must be accessible for admin check
+    match /adminUsers/{adminId} {
+      // Allow users to read their own admin document (for authentication)
+      allow read: if isSignedIn() && request.auth.uid == adminId;
+      // Only admins can write
+      allow write: if isAnyAdmin();
+    }
+    
+    // Admins Collection (Mobile App) - Keep existing for mobile app compatibility
+    match /admins/{adminId} {
+      allow read: if isAnyAdmin();
+      allow write: if isSuperAdmin();
+    }
+
+    // Users Collection
+    match /users/{userId} {
+      allow read: if isSignedIn() && (isOwner(userId) || isAnyAdmin());
+      allow create: if isSignedIn();
+      allow update: if isOwner(userId) || isAnyAdmin();
+      allow delete: if isAnyAdmin();
+    }
+
+    // Orders Collection (Both Website & App)
+    match /orders/{orderId} {
+      // Users can read their own orders, service providers can read assigned orders
+      allow read: if isSignedIn() && 
+                    (resource.data.userId == request.auth.uid || 
+                     resource.data.serviceProviderId == request.auth.uid || 
+                     resource.data.customerId == request.auth.uid ||
+                     isAnyAdmin());
+      
+      // Authenticated users can create orders
+      allow create: if isSignedIn();
+      
+      // Users can cancel their own pending orders
+      // Service providers can update status of assigned orders
+      // Admins can update anything
+      allow update: if isSignedIn() && 
+                      ((resource.data.userId == request.auth.uid && 
+                        resource.data.status == 'pending' &&
+                        request.resource.data.status == 'cancelled') ||
+                       (resource.data.serviceProviderId == request.auth.uid &&
+                        request.resource.data.status in ['confirmed', 'in-progress', 'completed']) ||
+                       (resource.data.providerId == request.auth.uid) ||
+                       isAnyAdmin());
+      
+      // No deletion allowed (soft delete only)
+      allow delete: if false;
+    }
+
+    // Services Collection
+    match /services/{serviceId} {
+      allow read: if true; // Public read
+      allow write: if isAnyAdmin();
+    }
+
+    // Categories Collection
+    match /categories/{categoryId} {
+      allow read: if true; // Public read
+      allow write: if isAnyAdmin();
+    }
+
+    // Packages Collection
+    match /packages/{packageId} {
+      allow read: if true; // Public read
+      allow write: if isAnyAdmin();
+    }
+
+    // Reviews Collection
+    match /reviews/{reviewId} {
+      allow read: if true; // Public read
+      allow create: if isSignedIn();
+      allow update: if isSignedIn() && 
+                      (resource.data.userId == request.auth.uid || isAnyAdmin());
+      allow delete: if isAnyAdmin();
+    }
+
+    // Feedback Collections
+    match /feedback/{feedbackId} {
+      allow read: if isAnyAdmin();
+      allow create: if isSignedIn();
+      allow update: if isAnyAdmin();
+      allow delete: if isAnyAdmin();
+    }
+
+    match /customerFeedbacks/{feedbackId} {
+      allow read: if isAnyAdmin();
+      allow create: if isSignedIn();
+      allow update: if isAnyAdmin();
+      allow delete: if isAnyAdmin();
+    }
+
+    match /platformFeedbacks/{feedbackId} {
+      allow read: if isAnyAdmin();
+      allow create: if isSignedIn();
+      allow update: if isAnyAdmin();
+      allow delete: if isAnyAdmin();
+    }
+
+    // Carts Collection
+    match /carts/{cartId} {
+      allow read, write: if isSignedIn() && request.auth.uid == cartId;
+    }
+
+    // Contacts Collection
+    match /contacts/{contactId} {
+      allow read: if isAnyAdmin();
+      allow create: if true; // Anyone can create contact
+      allow update, delete: if isAnyAdmin();
+    }
+
+    // Counters Collection
+    match /counters/{counterId} {
+      allow read: if true;
+      allow write: if isAnyAdmin();
+    }
+
+    // FCM Tokens Collection
+    match /fcmTokens/{tokenId} {
+      allow read, write: if isSignedIn();
+    }
+
+    // Provider Notifications Collection
+    match /providerNotifications/{notificationId} {
+      allow read: if isSignedIn();
+      allow write: if isAnyAdmin();
+    }
+
+    // Service Providers Collection (Mobile App & Website)
+    match /serviceProviders/{providerId} {
+      // Public read for both app and website listings
+      allow read: if true;
+      
+      // Authenticated users can create (for app registration)
+      allow create: if isAuthenticated();
+      
+      // Service providers can update their own profile, admins can update any
+      allow update: if isAuthenticated() && (isOwner(providerId) || isAnyAdmin());
+      
+      // Prevent deletion to maintain data integrity
+      allow delete: if false;
+    }
+
+    // Promo Codes Collection
+    match /promoCodes/{promoId} {
+      // Anyone can read promo codes (for validation during checkout)
+      allow read: if true;
+      
+      // Only admins can create/update/delete promo codes
+      allow create, update: if isAnyAdmin();
+      allow delete: if isAnyAdmin();
+    }
+
+    // Service Provider Feedbacks Collection
+    match /serviceProviderFeedbacks/{feedbackId} {
+      // Service providers can read feedback about themselves, users can read their own feedback
+      allow read: if isSignedIn() && 
+                     (resource.data.providerId == request.auth.uid || 
+                      resource.data.userId == request.auth.uid ||
+                      isAnyAdmin());
+      
+      // Users can create feedback after completing an order with a service provider
+      allow create: if isSignedIn() &&
+                       request.resource.data.userId == request.auth.uid;
+      
+      // Users can update their own feedback within 24 hours
+      allow update: if isSignedIn() &&
+                       resource.data.userId == request.auth.uid &&
+                       (request.time - resource.data.createdAt).seconds() < 86400;
+      
+      // Users and admins can delete
+      allow delete: if isSignedIn() && 
+                       (resource.data.userId == request.auth.uid || isAnyAdmin());
+    }
+
+    // ===== APP-SPECIFIC COLLECTIONS =====
+    
+    // Service Requests Collection (App)
+    match /serviceRequests/{requestId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update: if isAuthenticated();
+      allow delete: if false;
+    }
+    
+    // Activation Payments Collection (App)
+    match /activationPayments/{paymentId} {
+      allow read: if isAuthenticated() && (isOwner(resource.data.userId) || isAnyAdmin());
+      allow create: if isAuthenticated() && isOwner(request.resource.data.userId);
+      allow update: if false; // Only Cloud Functions can update
+      allow delete: if false;
+    }
+    
+    // Wallet Transactions Collection (App)
+    match /walletTransactions/{transactionId} {
+      allow read: if isAuthenticated() && (isOwner(resource.data.providerId) || isAnyAdmin());
+      allow create: if false; // Only Cloud Functions can create
+      allow update: if false;
+      allow delete: if false;
+    }
+    
+    // Payments Collection (Both App & Website)
+    match /payments/{paymentId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update: if false; // Only Cloud Functions via payment gateway callback
+      allow delete: if false;
+    }
+    
+    // Bookings Collection (Both App & Website)
+    match /bookings/{bookingId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update: if isAuthenticated() && 
+        (isOwner(resource.data.providerId) || isOwner(resource.data.customerId) || isAnyAdmin());
+      allow delete: if false;
+    }
+    
+    // Transactions Collection (Both App & Website)
+    match /transactions/{transactionId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update: if false;
+      allow delete: if false;
+    }
+    
+    // Rate Limiting Collection (Track API calls)
+    match /rateLimits/{userId} {
+      allow read: if isOwner(userId);
+      allow write: if false; // Only Cloud Functions can write
+    }
+    
+    // Admin Logs Collection
+    match /adminLogs/{logId} {
+      allow read: if isAnyAdmin();
+      allow write: if false; // Only Cloud Functions
+    }
+    
+    // ===== WEBSITE-SPECIFIC COLLECTIONS =====
+    
+    // Website Bookings
+    match /websiteBookings/{bookingId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update: if isAuthenticated();
+      allow delete: if false;
+    }
+    
+    // Website Customers
+    match /customers/{customerId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update: if isAuthenticated() && isOwner(customerId);
+      allow delete: if false;
+    }
+    
+    // Website Service Requests
+    match /websiteServiceRequests/{requestId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update: if isAuthenticated();
+      allow delete: if false;
+    }
+    
+    // Service Tasks Collection (Provider-Side Architecture)
+    match /service_tasks/{taskId} {
+      // Service providers can read tasks matching their skills/location
+      // Customers can read their own tasks
+      // Admins can read all
+      allow read: if isSignedIn() && 
+                    (resource.data.customerId == request.auth.uid ||
+                     resource.data.providerId == request.auth.uid ||
+                     isAnyAdmin());
+      
+      // Only system (Cloud Functions) and admins can create tasks
+      allow create: if isAnyAdmin();
+      
+      // Service providers can accept and update status of their tasks
+      // Admins can update anything
+      allow update: if isSignedIn() && 
+                      ((resource.data.status == 'pending' &&
+                        resource.data.providerId == null &&
+                        request.resource.data.providerId == request.auth.uid &&
+                        request.resource.data.status == 'accepted') ||
+                       (resource.data.providerId == request.auth.uid &&
+                        request.resource.data.status in ['in_progress', 'completed', 'cancelled']) ||
+                       isAnyAdmin());
+      
+      // No deletion (soft delete via status only)
+      allow delete: if false;
+    }
+    
+    // Website Analytics (Admin only)
+    match /analytics/{docId} {
+      allow read: if isAnyAdmin();
+      allow write: if false; // Only Cloud Functions
+    }
+    
+    // Website wildcard collections
+    match /website/{document=**} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated();
+    }
+
+    // All other collections - Admin only (catch-all)
+    match /{document=**} {
+      allow read, write: if isAnyAdmin();
+    }
+  }
+}

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { usePackages, useServices } from '../hooks/useFirestoreServices';
 import LoadingSpinner from './LoadingSpinner';
 import { useEffect, useState } from 'react';
+import { generateReviews, getReviewStats } from '../utils/reviewGenerator';
 
 interface PackageWithServices {
   id: string;
@@ -158,14 +159,6 @@ export default function PackagesSection() {
                           </div>
                         </div>
                       )}
-
-                      {/* Services Count Badge */}
-                      <div className="absolute bottom-4 left-4">
-                        <div className="flex items-center gap-2 bg-white/95 backdrop-blur-sm px-3 py-1.5 rounded-full shadow-lg">
-                          <Package2 className="h-4 w-4 text-primary-600" />
-                          <span className="text-xs font-bold text-gray-900">{pkg.serviceIds?.length || 0} Services</span>
-                        </div>
-                      </div>
                     </div>
 
                     <div className="p-6">
@@ -173,6 +166,24 @@ export default function PackagesSection() {
                         <h3 className="text-xl font-bold mb-2 text-gray-900 group-hover:text-primary-600 transition-colors leading-tight line-clamp-2">
                           {pkg.name}
                         </h3>
+                        
+                        {/* Rating */}
+                        <div className="flex items-center gap-2 mb-2">
+                          <div className="flex items-center gap-1">
+                            <Star className="h-4 w-4 text-yellow-400 fill-current" />
+                            {(() => {
+                              const reviews = generateReviews(pkg.id);
+                              const stats = getReviewStats(reviews);
+                              return (
+                                <>
+                                  <span className="font-semibold text-gray-900 text-sm">{stats.avgRating.toFixed(1)}</span>
+                                  <span className="text-gray-500 text-sm">({stats.totalReviews})</span>
+                                </>
+                              );
+                            })()}
+                          </div>
+                        </div>
+                        
                         <p className="text-gray-600 text-sm line-clamp-2 leading-relaxed">{pkg.description}</p>
                       </div>
 
@@ -209,9 +220,9 @@ export default function PackagesSection() {
 
                       {/* Footer */}
                       <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2">
                           <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                          <span className="text-sm text-green-600 font-bold">Save ₹{pkg.savings}</span>
+                          <span className="text-sm text-green-600 font-bold">Save ₹{Number(pkg.savings || 0).toLocaleString('en-IN')}</span>
                         </div>
                         <div className="flex items-center gap-2 text-primary-600 font-semibold group-hover:gap-3 transition-all">
                           <span className="text-sm">View Details</span>

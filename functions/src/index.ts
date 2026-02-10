@@ -34,10 +34,10 @@ async function sendEmail(to: string, subject: string, html: string) {
   }
 }
 
-// PhonePe Configuration
+// PhonePe Configuration - PRODUCTION
 const PHONEPE_CONFIG = {
   MERCHANT_ID: "RAPSAONLINE",
-  SALT_KEY: "ec7f21c7-a192-47bd-b7e9-4cecf8b0c5b3",
+  SALT_KEY: "ec7f21c7-a192-47bd-b7e9-4cecf8b0c5b3",  // From RAPSAONLINE_1.json
   SALT_INDEX: "1",
   API_URL: "https://api.phonepe.com/apis/hermes",
   ENVIRONMENT: "PRODUCTION",
@@ -206,10 +206,18 @@ export const initiatePhonePePayment = functions.https.onRequest(
       });
     } catch (error: any) {
       console.error("PhonePe Payment Initiation Error:", error);
+      console.error("Error details:", error.response?.data);
+
+      // Check for PhonePe API authentication errors
+      const isAuthError = error.response?.status === 401 || 
+                         error.response?.data?.message?.includes('authentication') ||
+                         error.response?.data?.message?.includes('Unauthorized');
 
       response.status(500).send({
         success: false,
-        message: error.message || "Failed to initiate payment",
+        message: isAuthError 
+          ? "PhonePe merchant authentication failed. Please use Pay After Service option."
+          : error.message || "Failed to initiate payment",
         error: error.response?.data || error.message,
       });
     }
@@ -292,18 +300,30 @@ export const verifyPhonePePayment = functions.https.onRequest(
         const transactionData = transactionDoc.data();
 
         if (transactionData?.orderId) {
-          await admin.firestore()
+          // Get the order to update paidAmount
+          const orderRef = admin.firestore()
             .collection("orders")
-            .doc(transactionData.orderId)
-            .update({
-              "payment.status": "completed",
-              "payment.transactionId": merchantTransactionId,
-              "payment.completedAt":
-                admin.firestore.FieldValue.serverTimestamp(),
-              status: "placed",
-            });
+            .doc(transactionData.orderId);
+          
+          const orderDoc = await orderRef.get();
+          const orderData = orderDoc.data();
+          
+          // Calculate new paidAmount
+          const previousPaidAmount = orderData?.paidAmount || orderData?.payment?.paidAmount || 0;
+          const newPaymentAmount = transactionData.amount || 0;
+          const totalPaidAmount = previousPaidAmount + newPaymentAmount;
+          
+          await orderRef.update({
+            "payment.status": "completed",
+            "payment.transactionId": merchantTransactionId,
+            "payment.completedAt":
+              admin.firestore.FieldValue.serverTimestamp(),
+            paidAmount: totalPaidAmount,
+            "payment.paidAmount": totalPaidAmount,
+            status: "placed",
+          });
 
-          console.log(`Order ${transactionData.orderId} marked as placed`);
+          console.log(`Order ${transactionData.orderId} marked as placed with paidAmount: ${totalPaidAmount}`);
         }
       }
 
@@ -392,33 +412,45 @@ export const phonepeCallback = functions.https.onRequest(
         const transactionData = transactionDoc.data();
 
         if (transactionData?.orderId) {
-          // Update order status to "placed" (admin will manually confirm later)
-          await admin.firestore()
+          // Get the order to update paidAmount
+          const orderRef = admin.firestore()
             .collection("orders")
-            .doc(transactionData.orderId)
-            .update({
-              "payment.status": "completed",
-              "payment.transactionId": merchantTransactionId,
-              "payment.completedAt":
-                admin.firestore.FieldValue.serverTimestamp(),
-              status: "placed",
-            });
+            .doc(transactionData.orderId);
+          
+          const orderDoc = await orderRef.get();
+          const orderData = orderDoc.data();
+          
+          // Calculate new paidAmount
+          const previousPaidAmount = orderData?.paidAmount || orderData?.payment?.paidAmount || 0;
+          const newPaymentAmount = transactionData.amount || 0;
+          const totalPaidAmount = previousPaidAmount + newPaymentAmount;
+          
+          // Update order status to "placed" (admin will manually confirm later)
+          await orderRef.update({
+            "payment.status": "completed",
+            "payment.transactionId": merchantTransactionId,
+            "payment.completedAt":
+              admin.firestore.FieldValue.serverTimestamp(),
+            paidAmount: totalPaidAmount,
+            "payment.paidAmount": totalPaidAmount,
+            status: "placed",
+          });
 
-          console.log(`Order ${transactionData.orderId} placed via callback`);
+          console.log(`Order ${transactionData.orderId} placed via callback with paidAmount: ${totalPaidAmount}`);
 
           // Get order details for email
-          const orderDoc = await admin.firestore()
+          const updatedOrderDoc = await admin.firestore()
             .collection("orders")
             .doc(transactionData.orderId)
             .get();
-          const orderData = orderDoc.data();
+          const updatedOrderData = updatedOrderDoc.data();
 
-          if (orderData) {
+          if (updatedOrderData) {
             // Send order placed email to customer
-            const customerEmail = orderData.address?.email || transactionData.customerEmail;
+            const customerEmail = updatedOrderData.address?.email || transactionData.customerEmail;
             if (customerEmail) {
               // Generate items list for email
-              const itemsList = orderData.items?.map((item: any) => `
+              const itemsList = updatedOrderData.items?.map((item: any) => `
                 <tr>
                   <td style="padding: 10px; border-bottom: 1px solid #eee;">${item.name}</td>
                   <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: center;">${item.quantity}</td>
@@ -436,7 +468,7 @@ export const phonepeCallback = functions.https.onRequest(
                   </div>
                   
                   <div style="padding: 30px; background: #f9f9f9;">
-                    <h2 style="color: #333;">Hello ${orderData.address?.fullName || 'Customer'},</h2>
+                    <h2 style="color: #333;">Hello ${updatedOrderData.address?.fullName || 'Customer'},</h2>
                     <p style="color: #666; line-height: 1.6;">Thank you for choosing RAPSAPP! Your order has been placed successfully and payment received.</p>
                     
                     <div style="background: white; padding: 20px; border-radius: 10px; margin: 20px 0; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
@@ -471,18 +503,18 @@ export const phonepeCallback = functions.https.onRequest(
 
                     <div style="background: white; padding: 20px; border-radius: 10px; margin: 20px 0; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
                       <h3 style="color: #667eea; margin-top: 0;">Appointment Schedule</h3>
-                      <p><strong>📅 Date:</strong> ${orderData.scheduling?.date || 'Not specified'}</p>
-                      <p><strong>⏰ Time:</strong> ${orderData.scheduling?.time || 'Not specified'}</p>
+                      <p><strong>📅 Date:</strong> ${updatedOrderData.scheduling?.date || 'Not specified'}</p>
+                      <p><strong>⏰ Time:</strong> ${updatedOrderData.scheduling?.time || 'Not specified'}</p>
                     </div>
 
                     <div style="background: white; padding: 20px; border-radius: 10px; margin: 20px 0; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
                       <h3 style="color: #667eea; margin-top: 0;">Service Address</h3>
                       <p style="color: #666; line-height: 1.8;">
-                        ${orderData.address?.fullName}<br>
-                        ${orderData.address?.phone}<br>
-                        ${orderData.address?.address || orderData.address?.streetAddress || ''}<br>
-                        ${orderData.address?.city || ''}, ${orderData.address?.state || ''}<br>
-                        ${orderData.address?.pincode || ''}
+                        ${updatedOrderData.address?.fullName}<br>
+                        ${updatedOrderData.address?.phone}<br>
+                        ${updatedOrderData.address?.address || updatedOrderData.address?.streetAddress || ''}<br>
+                        ${updatedOrderData.address?.city || ''}, ${updatedOrderData.address?.state || ''}<br>
+                        ${updatedOrderData.address?.pincode || ''}
                       </p>
                     </div>
 

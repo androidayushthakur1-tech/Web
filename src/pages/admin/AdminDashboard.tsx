@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Plus, Edit, Trash2, Search, Save, X, Upload, BarChart3, Users, ShoppingBag, Settings } from 'lucide-react';
+import { Plus, Edit, Trash2, Search, Save, X, Upload, BarChart3, Users, ShoppingBag, Settings, Bell } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import NotificationsView from './views/NotificationsView';
 
 interface Category {
   id: string;
@@ -201,6 +202,7 @@ export default function AdminDashboard() {
                 { id: 'overview', name: 'Overview', icon: BarChart3 },
                 { id: 'categories', name: 'Categories', icon: Settings },
                 { id: 'services', name: 'Services', icon: ShoppingBag },
+                { id: 'notifications', name: 'Notifications', icon: Bell },
                 { id: 'analytics', name: 'Analytics', icon: Users }
               ].map((tab) => (
                 <button
@@ -525,6 +527,11 @@ export default function AdminDashboard() {
               <p className="text-gray-600">Advanced analytics and reporting features will be available soon.</p>
             </div>
           </motion.div>
+        )}
+
+        {/* Notifications Tab */}
+        {activeTab === 'notifications' && (
+          <NotificationsView />
         )}
       </div>
 

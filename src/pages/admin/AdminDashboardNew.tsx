@@ -15,6 +15,7 @@ import UnifiedFeedbackView from './views/UnifiedFeedbackView';
 import UsersView from './views/UsersView';
 import AnalyticsView from './views/AnalyticsView';
 import PromoCodesView from './views/PromoCodesView';
+import NotificationsView from './views/NotificationsView';
 import LoadingSpinner from '../../components/LoadingSpinner';
 
 export default function AdminDashboard() {
@@ -88,6 +89,8 @@ export default function AdminDashboard() {
         return <UnifiedFeedbackView />;
       case 'users':
         return <UsersView />;
+      case 'notifications':
+        return <NotificationsView />;
       case 'analytics':
         return <AnalyticsView />;
       case 'promos':

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CreditCard, Clock, Shield, CheckCircle, Save, Smartphone, X, MapPin, AlertCircle } from 'lucide-react';
+import { CreditCard, Clock, Shield, CheckCircle, Save, Smartphone, X, MapPin, AlertCircle, Calendar } from 'lucide-react';
 import { doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, limit, increment } from 'firebase/firestore';
 
 // Firebase/Auth
@@ -30,8 +30,11 @@ import { checkRateLimit, getDeviceFingerprint } from '../utils/rateLimiter';
 // Analytics
 import { trackBeginCheckout, trackCheckoutStep, trackPurchase, trackPromoCode } from '../utils/analytics';
 
+// Service Task Manager
+import { createServiceTasksFromOrder } from '../utils/serviceTaskManager';
+
 // Basic types
-type PaymentMethod = 'card' | 'upi' | 'cod' | 'phonepe';
+type PaymentMethod = 'card' | 'upi' | 'pas' | 'phonepe';
 type Step = 1 | 2 | 3;
 
 // Base user information
@@ -89,22 +92,34 @@ interface AddOn {
   duration?: string;
 }
 
-// Order data structure
-interface OrderData {
-  userId: string;
-  items: CartItem[];
-  tags?: string[]; // Service categories/tags extracted from items
-  address: Omit<UserDetails, 'preferredDate' | 'preferredTime'>;
+// Extended Cart Item with scheduling and payment for each item
+interface OrderItem extends CartItem {
   scheduling: {
     date: string;
     time: string;
   };
   payment: {
     method: PaymentMethod;
-    status: 'pending' | 'completed';
+    status: 'pending' | 'completed' | 'failed';
     subtotal: number;
     total: number;
   };
+  status: 'placed' | 'confirmed' | 'active' | 'completed' | 'cancelled';
+  providerId?: string;
+  providerName?: string;
+  providerPhone?: string;
+  confirmedAt?: string;
+  startedAt?: string;
+  completedAt?: string;
+  cancelledAt?: string;
+}
+
+// Order data structure
+interface OrderData {
+  userId: string;
+  items: OrderItem[]; // Each item has its own scheduling and payment
+  tags?: string[]; // Service categories/tags extracted from items
+  address: Omit<UserDetails, 'preferredDate' | 'preferredTime'>;
   status: 'placed' | 'cancelled' | 'completed';
   createdAt: string;
 }
@@ -324,31 +339,41 @@ function CheckoutPage() {
     }
   }, [step]);
 
-  // Populate date and time from cart items (only on initial load)
+  // Populate date and time from cart items (on initial load and when cart changes)
   useEffect(() => {
-    console.log('Cart items in checkout:', cart.cartItems);
+    console.log('📅 [SCHEDULING] Step:', step, 'Cart items:', cart.cartItems.length);
     
     if (cart.cartItems && cart.cartItems.length > 0) {
-      // Only set date/time if they are currently empty (initial load)
-      // This prevents overwriting user's manual changes in Step 2
-      setFormData(prev => {
-        // Only update if date/time are not already set
-        if (!prev.preferredDate || !prev.preferredTime) {
-          const firstItem = cart.cartItems[0];
-          console.log('Setting initial date/time from cart item:', firstItem.date, firstItem.time);
+      const firstItem = cart.cartItems[0];
+      console.log('📅 [SCHEDULING] Cart item date/time:', {
+        date: firstItem.date,
+        time: firstItem.time
+      });
+      
+      // Always populate from cart if cart has date/time
+      if (firstItem.date || firstItem.time) {
+        setFormData(prev => {
+          const newDate = firstItem.date || prev.preferredDate || '';
+          const newTime = firstItem.time || prev.preferredTime || '';
+          
+          console.log('✅ [SCHEDULING] Setting:', {
+            from: { date: prev.preferredDate, time: prev.preferredTime },
+            to: { date: newDate, time: newTime }
+          });
           
           return {
             ...prev,
-            preferredDate: firstItem.date || '',
-            preferredTime: firstItem.time || '',
+            preferredDate: newDate,
+            preferredTime: newTime,
           };
-        }
-        // If date/time already set, don't override user's changes
-        return prev;
-      });
+        });
+      } else {
+        console.log('⚠️ [SCHEDULING] No date/time in cart item');
+      }
+    } else {
+      console.log('⚠️ [SCHEDULING] No cart items found');
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Run only once on mount
+  }, [cart.cartItems, step]);
 
   // Auto-scroll when step changes
   useEffect(() => {
@@ -407,13 +432,57 @@ function CheckoutPage() {
       const promoSnapshot = await getDocs(promoQuery);
       
       if (promoSnapshot.empty) {
-        setPromoError('Invalid or expired promo code');
-        showToastMessage('Invalid promo code', 'error');
+        // Check if code exists but is inactive
+        const inactiveQuery = query(
+          collection(db, 'promoCodes'),
+          where('code', '==', code)
+        );
+        const inactiveSnapshot = await getDocs(inactiveQuery);
+        
+        if (!inactiveSnapshot.empty) {
+          setPromoError('This promo code is currently inactive');
+          showToastMessage('Promo code is inactive', 'error');
+        } else {
+          setPromoError('Invalid or expired promo code');
+          showToastMessage('Invalid promo code', 'error');
+        }
         return;
       }
       
       const promoDoc = promoSnapshot.docs[0];
       const promoData = promoDoc.data();
+      
+      // Special handling for FIRST20 promo code
+      if (code === 'FIRST20') {
+        // Check if user has already used this promo code
+        if (auth.user?.uid) {
+          const userOrdersQuery = query(
+            collection(db, 'orders'),
+            where('userId', '==', auth.user.uid),
+            where('promoCode', '==', 'FIRST20')
+          );
+          const userOrdersSnapshot = await getDocs(userOrdersQuery);
+          
+          if (!userOrdersSnapshot.empty) {
+            setPromoError('You have already used this promo code');
+            showToastMessage('FIRST20 can only be used once per user', 'error');
+            return;
+          }
+        }
+        
+        // Check total usage limit (20 times)
+        const totalUsageQuery = query(
+          collection(db, 'orders'),
+          where('promoCode', '==', 'FIRST20')
+        );
+        const totalUsageSnapshot = await getDocs(totalUsageQuery);
+        
+        if (totalUsageSnapshot.size >= 20) {
+          setPromoError('This promo code has reached its maximum usage limit');
+          showToastMessage('FIRST20 promotion has ended', 'error');
+          return;
+        }
+      }
       
       // Check if promo code has expired
       const now = new Date();
@@ -506,12 +575,15 @@ function CheckoutPage() {
     return Object.keys(errors).length === 0;
   };
 
-  // Validate step 2 (Date & Time)
+  // Validate step 2 (Date & Time) - Now just checks if cart items have dates
   const validateStep2 = (): boolean => {
     const errors: Record<string, string> = {};
     
-    if (!formData.preferredDate) errors.preferredDate = 'Preferred date is required';
-    if (!formData.preferredTime) errors.preferredTime = 'Preferred time is required';
+    // Check if all cart items have dates and times
+    const itemsWithoutSchedule = cart.cartItems.filter(item => !item.date || !item.time);
+    if (itemsWithoutSchedule.length > 0) {
+      errors.preferredDate = 'All services must have scheduled dates and times';
+    }
 
     setValidationErrors(errors);
     return Object.keys(errors).length === 0;
@@ -580,10 +652,41 @@ function CheckoutPage() {
           .filter(Boolean)
       )) as string[];
 
+      // Transform cart items to include scheduling and payment for each item
+      const phonepeOrderItems: OrderItem[] = cart.cartItems.map(item => {
+        let itemSubtotal = item.price * item.quantity;
+        if (item.addons && item.addons.length > 0) {
+          const addonTotal = item.addons.reduce((sum, addon) => sum + addon.price, 0);
+          itemSubtotal += addonTotal * item.quantity;
+        }
+
+        let itemTotal = itemSubtotal;
+        if (appliedPromo && discount > 0) {
+          const discountRatio = discount / subtotal;
+          const itemDiscount = itemSubtotal * discountRatio;
+          itemTotal = itemSubtotal - itemDiscount;
+        }
+
+        return {
+          ...item,
+          scheduling: {
+            date: item.date,
+            time: item.time,
+          },
+          payment: {
+            method: 'phonepe',
+            status: 'pending',
+            subtotal: itemSubtotal,
+            total: itemTotal,
+          },
+          status: 'placed',
+        };
+      });
+
       // Prepare order data
       const phonepeOrderData: any = {
         userId: auth.user.uid,
-        items: cart.cartItems,
+        items: phonepeOrderItems,
         ...(tags.length > 0 && { tags }), // Only include tags field if tags exist
         address: {
           fullName: formData.fullName,
@@ -597,10 +700,6 @@ function CheckoutPage() {
           country: formData.country || 'India',
           pincode: formData.pincode || '',
           address: formData.address || '',
-        },
-        scheduling: {
-          date: formData.preferredDate,
-          time: formData.preferredTime,
         },
         payment: {
           method: 'phonepe',
@@ -637,18 +736,11 @@ function CheckoutPage() {
         const redirectUrl = PhonePeService.getRedirectUrl(paymentResponse);
         
         if (redirectUrl) {
-          // Extract unique categories/tags from cart items
-          const tags = Array.from(new Set(
-            cart.cartItems
-              .map(item => item.category)
-              .filter(Boolean)
-          )) as string[];
-
-          // Save order data to localStorage before redirect
+          // Save minimal order reference to localStorage before redirect
+          // Full order data is already saved in Firestore above
           const orderData: any = {
             userId: auth.user.uid,
-            items: cart.cartItems,
-            ...(tags.length > 0 && { tags }), // Only include tags field if tags exist
+            items: phonepeOrderItems,
             address: {
               fullName: formData.fullName,
               phone: formData.phone,
@@ -662,17 +754,6 @@ function CheckoutPage() {
               pincode: formData.pincode || '',
               address: formData.address || '',
             },
-            scheduling: {
-              date: formData.preferredDate,
-              time: formData.preferredTime,
-            },
-            payment: {
-              method: 'phonepe',
-              status: 'pending',
-              subtotal,
-              total,
-            },
-            status: 'pending',
             createdAt: new Date().toISOString(),
           };
           
@@ -740,8 +821,10 @@ function CheckoutPage() {
         return;
       }
 
-      if (!formData.preferredDate || !formData.preferredTime) {
-        showToastMessage('Missing date or time information', 'error');
+      // Validate all cart items have dates and times
+      const itemsWithoutSchedule = cart.cartItems.filter(item => !item.date || !item.time);
+      if (itemsWithoutSchedule.length > 0) {
+        showToastMessage('All services must have scheduled dates and times', 'error');
         return;
       }
 
@@ -757,10 +840,43 @@ function CheckoutPage() {
           .filter(Boolean)
       )) as string[];
 
+      // Transform cart items to include scheduling and payment for each item
+      const orderItems: OrderItem[] = cart.cartItems.map(item => {
+        // Calculate item total (price * quantity + addons)
+        let itemSubtotal = item.price * item.quantity;
+        if (item.addons && item.addons.length > 0) {
+          const addonTotal = item.addons.reduce((sum, addon) => sum + addon.price, 0);
+          itemSubtotal += addonTotal * item.quantity;
+        }
+
+        // Apply promo discount proportionally if applicable
+        let itemTotal = itemSubtotal;
+        if (appliedPromo && discount > 0) {
+          const discountRatio = discount / subtotal;
+          const itemDiscount = itemSubtotal * discountRatio;
+          itemTotal = itemSubtotal - itemDiscount;
+        }
+
+        return {
+          ...item,
+          scheduling: {
+            date: item.date,
+            time: item.time,
+          },
+          payment: {
+            method: formData.paymentMethod,
+            status: 'pending',
+            subtotal: itemSubtotal,
+            total: itemTotal,
+          },
+          status: 'placed',
+        };
+      });
+
       // Create order data
       const orderData: OrderData = {
         userId: auth.user.uid,
-        items: cart.cartItems,
+        items: orderItems,
         ...(tags.length > 0 && { tags }), // Only include tags field if tags exist
         address: {
           fullName: formData.fullName,
@@ -775,22 +891,18 @@ function CheckoutPage() {
           pincode: formData.pincode || '',
           address: formData.address || '',
         },
-        scheduling: {
-          date: formData.preferredDate,
-          time: formData.preferredTime,
-        },
+        createdAt: new Date().toISOString(),
+        // Store payment summary so frontend and admin views can display totals reliably
         payment: {
           method: formData.paymentMethod,
-          status: 'completed',
-          subtotal,
-          total,
-          ...(appliedPromo && {
-            promoCode: appliedPromo.code,
-            discount: discount
-          })
-        },
-        status: 'placed',
-        createdAt: new Date().toISOString(),
+          status: 'pending',
+          subtotal: subtotal,
+          total: total,
+          ...(appliedPromo && { promoCode: appliedPromo.code, discount })
+        } as any,
+        // Explicit total fields for compatibility with other views
+        totalAmount: total,
+        finalAmount: total,
       };
 
       // Log order data before saving
@@ -808,6 +920,42 @@ function CheckoutPage() {
       const orderRef = doc(db, 'orders', orderId);
       
       await setDoc(orderRef, orderData);
+
+      // Create service tasks for providers (NEW ARCHITECTURE)
+      try {
+        console.log('Creating service tasks for providers...');
+        const serviceTasks = await createServiceTasksFromOrder(
+          orderId,
+          auth.user.uid,
+          formData.fullName,
+          cart.cartItems,
+          {
+            fullName: formData.fullName,
+            phone: formData.phone,
+            email: formData.email,
+            houseNumber: formData.houseNumber || '',
+            streetAddress: formData.streetAddress || '',
+            city: formData.city || '',
+            state: formData.state || '',
+            pincode: formData.pincode || '',
+            landmark: formData.landmark || '',
+          },
+          total
+        );
+        console.log(`Created ${serviceTasks.length} service tasks`);
+        
+        // Log grouped tasks for debugging
+        if (serviceTasks.length > 1) {
+          const hasRelated = serviceTasks.some(t => t.relatedTaskIds && t.relatedTaskIds.length > 0);
+          if (hasRelated) {
+            console.log('🔗 This order contains related tasks that can be grouped for providers');
+          }
+        }
+      } catch (taskError) {
+        console.error('Error creating service tasks:', taskError);
+        // Don't fail the order if task creation fails
+        // Tasks can be created later via admin panel if needed
+      }
 
       // If promo code was used, increment its usage count
       if (appliedPromo && validPromoCode) {
@@ -855,9 +1003,8 @@ function CheckoutPage() {
           customerName: formData.fullName,
           customerEmail: formData.email,
           customerPhone: formData.phone,
-          items: cart.cartItems,
+          items: orderData.items, // Use orderItems which include scheduling
           address: orderData.address,
-          scheduling: orderData.scheduling,
           payment: {
             method: formData.paymentMethod,
             subtotal,
@@ -1184,65 +1331,118 @@ function CheckoutPage() {
                 </div>
               )}
 
-              {/* Step 2: Date & Time Selection */}
+              {/* Step 2: Date & Time Selection - Per Service */}
               {step === 2 && (
                 <div className="space-y-6">
                   <h2 className="text-2xl font-bold text-gray-900 mb-6">
-                    Confirm Date & Time
+                    Confirm Schedule for Each Service
                   </h2>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Preferred Date *
-                      </label>
-                      <input
-                        type="date"
-                        name="preferredDate"
-                        value={formData.preferredDate}
-                        onChange={handleInputChange}
-                        min={new Date().toISOString().split('T')[0]}
-                        className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 ${
-                          validationErrors.preferredDate ? 'border-red-500' : 'border-gray-300'
-                        }`}
-                      />
-                      {validationErrors.preferredDate && (
-                        <p className="text-red-500 text-sm mt-1">{validationErrors.preferredDate}</p>
-                      )}
-                    </div>
+                  {/* Show each cart item's scheduled time */}
+                  {cart.cartItems.map((item, index) => {
+                    const isPackage = item.category?.toLowerCase().includes('travel') || 
+                                     item.category?.toLowerCase().includes('tour') ||
+                                     item.category?.toLowerCase() === 'package' || 
+                                     item.name?.toLowerCase().includes('package') || 
+                                     item.name?.toLowerCase().includes('tour') ||
+                                     item.name?.toLowerCase().includes('valley') ||
+                                     item.name?.toLowerCase().includes('trip');
+                    
+                    return (
+                      <div key={item.cartItemId || item.id} className="border border-gray-300 rounded-lg p-4 bg-gray-50">
+                        <div className="flex items-start gap-3 mb-4">
+                          <div className="flex-shrink-0 w-10 h-10 bg-primary-100 rounded-full flex items-center justify-center">
+                            <span className="text-primary-600 font-bold">{index + 1}</span>
+                          </div>
+                          <div className="flex-1">
+                            <h3 className="font-semibold text-gray-900">{item.name}</h3>
+                            <p className="text-sm text-gray-600 mt-1">⏱️ {item.duration}</p>
+                            {item.category && (
+                              <span className="inline-block mt-1 px-2 py-0.5 bg-primary-100 text-primary-700 text-xs rounded-full">
+                                {item.category}
+                              </span>
+                            )}
+                            {item.addons && item.addons.length > 0 && (
+                              <p className="text-xs text-gray-500 mt-1">
+                                + {item.addons.length} addon{item.addons.length > 1 ? 's' : ''}
+                              </p>
+                            )}
+                          </div>
+                        </div>
 
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Preferred Time *
-                      </label>
-                      <select
-                        name="preferredTime"
-                        value={formData.preferredTime}
-                        onChange={handleInputChange}
-                        className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none appearance-none bg-white cursor-pointer ${
-                          validationErrors.preferredTime ? 'border-red-500' : 'border-gray-300'
-                        }`}
-                        style={{
-                          backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%236B7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3E%3C/svg%3E")`,
-                          backgroundPosition: 'right 0.5rem center',
-                          backgroundRepeat: 'no-repeat',
-                          backgroundSize: '1.5em 1.5em',
-                          paddingRight: '2.5rem'
-                        }}
-                      >
-                        <option value="">Choose a time</option>
-                        <option value="09:00">9:00 AM</option>
-                        <option value="10:00">10:00 AM</option>
-                        <option value="11:00">11:00 AM</option>
-                        <option value="14:00">2:00 PM</option>
-                        <option value="15:00">3:00 PM</option>
-                        <option value="16:00">4:00 PM</option>
-                      </select>
-                      {validationErrors.preferredTime && (
-                        <p className="text-red-500 text-sm mt-1">{validationErrors.preferredTime}</p>
-                      )}
-                    </div>
-                  </div>
+                        <div className={`grid grid-cols-1 ${isPackage ? 'md:grid-cols-1' : 'md:grid-cols-2'} gap-4`}>
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                              {isPackage ? 'Start Date *' : 'Service Date *'}
+                            </label>
+                            <div className="relative">
+                              <input
+                                type="date"
+                                value={item.date}
+                                disabled
+                                className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white text-gray-700 font-medium"
+                              />
+                              <div className="absolute right-3 top-1/2 transform -translate-y-1/2 pointer-events-none">
+                                <Calendar className="w-4 h-4 text-gray-400" />
+                              </div>
+                            </div>
+                            <p className="text-xs text-gray-500 mt-1">
+                              {new Date(item.date).toLocaleDateString('en-IN', { 
+                                weekday: 'long', 
+                                day: 'numeric', 
+                                month: 'long',
+                                year: 'numeric'
+                              })}
+                            </p>
+                          </div>
+
+                          {!isPackage && (
+                            <div>
+                              <label className="block text-sm font-medium text-gray-700 mb-2">
+                                Service Time *
+                              </label>
+                              <div className="relative">
+                                <input
+                                  type="text"
+                                  value={item.time}
+                                  disabled
+                                  className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white text-gray-700 font-medium"
+                                />
+                                <div className="absolute right-3 top-1/2 transform -translate-y-1/2 pointer-events-none">
+                                  <Clock className="w-4 h-4 text-gray-400" />
+                                </div>
+                              </div>
+                              <p className="text-xs text-gray-500 mt-1">
+                                Scheduled appointment time
+                              </p>
+                            </div>
+                          )}
+                        </div>
+
+                        {isPackage && (
+                          <div className="mt-3 p-3 bg-purple-50 border border-purple-200 rounded-lg">
+                            <div className="flex items-start gap-2">
+                              <Calendar className="w-4 h-4 text-purple-600 mt-0.5" />
+                              <div>
+                                <p className="text-sm font-medium text-purple-900">
+                                  Multi-day Package Service
+                                </p>
+                                <p className="text-xs text-purple-700 mt-1">
+                                  This package spans multiple days. The service will begin on the selected start date.
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {item.quantity > 1 && (
+                          <div className="mt-3 p-2 bg-blue-50 border border-blue-200 rounded text-sm text-blue-700">
+                            👥 Service for {item.quantity} {item.quantity === 1 ? 'person' : 'people'}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
 
                   <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mt-4">
                     <div className="flex items-start">
@@ -1252,7 +1452,7 @@ function CheckoutPage() {
                           Service Scheduling Information
                         </p>
                         <p className="text-sm text-blue-700 mt-1">
-                          Our professionals will arrive within your selected time slot. We'll send you a confirmation with the exact arrival time.
+                          Single-day services will be performed at the scheduled time. Multi-day packages will begin on the selected start date. Our team will contact you with detailed itinerary.
                         </p>
                       </div>
                     </div>
@@ -1302,15 +1502,15 @@ function CheckoutPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setFormData(prev => ({ ...prev, paymentMethod: 'cod' }))}
+                        onClick={() => setFormData(prev => ({ ...prev, paymentMethod: 'pas' }))}
                         className={`p-4 border-2 rounded-lg flex flex-col items-center justify-center ${
-                          formData.paymentMethod === 'cod'
+                          formData.paymentMethod === 'pas'
                             ? 'border-green-600 bg-green-50'
                             : 'border-gray-300 hover:border-green-300'
                         }`}
                       >
                         <CheckCircle className="w-6 h-6 mb-2" />
-                        <span className="font-semibold text-sm">Cash on Delivery</span>
+                        <span className="font-semibold text-sm">Pay After Service</span>
                       </button>
                     </div>
                   </div>
@@ -1333,7 +1533,7 @@ function CheckoutPage() {
                     </div>
                   )}
 
-                  {formData.paymentMethod === 'cod' && (
+                  {formData.paymentMethod === 'pas' && (
                     <div className="bg-green-50 border border-green-200 rounded-lg p-4 mt-4">
                       <p className="text-sm text-green-900">
                         Pay with cash when our professional arrives for the service.
@@ -1548,15 +1748,51 @@ function CheckoutPage() {
               )}
 
               {/* Date & Time Display - Show after Step 2 */}
-              {step >= 2 && formData.preferredDate && formData.preferredTime && (
+              {step >= 2 && cart.cartItems.length > 0 && (
                 <div className="mt-6 p-4 bg-primary-50 rounded-lg border border-primary-200">
-                  <p className="text-sm font-semibold text-primary-900 mb-2">
+                  <p className="text-sm font-semibold text-primary-900 mb-3">
                     <Clock className="w-4 h-4 inline mr-1" />
-                    Scheduled Service
+                    Scheduled Services
                   </p>
-                  <div className="space-y-1">
-                    <p className="text-sm text-primary-800">📅 {new Date(formData.preferredDate).toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
-                    <p className="text-sm text-primary-800">🕐 {formData.preferredTime}</p>
+                  <div className="space-y-3">
+                    {cart.cartItems.map((item, index) => {
+                      const isPackage = item.category?.toLowerCase() === 'package' || item.duration?.includes('day') || item.duration?.includes('night');
+                      
+                      return (
+                        <div key={item.cartItemId || item.id} className="bg-white rounded-lg p-3 border border-primary-200">
+                          <div className="flex items-start gap-2">
+                            <div className="flex-shrink-0 w-6 h-6 bg-primary-100 rounded-full flex items-center justify-center">
+                              <span className="text-primary-600 text-xs font-bold">{index + 1}</span>
+                            </div>
+                            <div className="flex-1">
+                              <p className="text-sm font-semibold text-gray-900">{item.name}</p>
+                              <div className="flex flex-wrap items-center gap-2 mt-1">
+                                <span className="flex items-center gap-1 text-xs text-primary-800">
+                                  <Calendar className="w-3 h-3" />
+                                  {isPackage ? 'Starts: ' : ''}{new Date(item.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                                </span>
+                                {!isPackage && item.time && (
+                                  <span className="flex items-center gap-1 text-xs text-primary-800">
+                                    <Clock className="w-3 h-3" />
+                                    {item.time}
+                                  </span>
+                                )}
+                                {isPackage && (
+                                  <span className="px-2 py-0.5 bg-purple-100 text-purple-700 text-xs rounded-full">
+                                    Multi-day
+                                  </span>
+                                )}
+                              </div>
+                              {item.quantity > 1 && (
+                                <p className="text-xs text-gray-600 mt-1">
+                                  👥 {item.quantity} {item.quantity === 1 ? 'person' : 'people'}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
