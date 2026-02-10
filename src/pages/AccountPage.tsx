@@ -753,18 +753,58 @@ export default function AccountPage() {
 
   // Calculate unpaid amount for an order
   const calculateUnpaidAmount = (order: any) => {
-    const paidAmount = order.paidAmount || 0;
+    // Use unified amountDue if available
+    if (order.amountDue !== undefined && order.amountDue !== null) {
+      return Math.max(0, order.amountDue);
+    }
     
-    // Calculate total from all items
-    const itemsTotal = order.items?.reduce((sum: number, item: any) => 
-      sum + (item.payment?.total || item.price * item.quantity), 0) || 0;
+    // Fallback calculation for backwards compatibility
+    const paidAmount = order.amountPaid || order.paidAmount || 0;
     
+    // Use unified total fields
+    const baseTotal = order.total || order.payment?.total || 0;
+    const additionalTotal = order.additionalTotal || 0;
+    
+    // Calculate total from items if not available
+    let itemsTotal = baseTotal;
+    if (itemsTotal === 0 && order.items) {
+      itemsTotal = order.items.reduce((sum: number, item: any) => 
+        sum + (item.payment?.total || item.price * item.quantity), 0) || 0;
+    }
+    
+    // Legacy additional charges
     const additionalCharges = order.additionalCharges || [];
-    const additionalTotal = additionalCharges.reduce((sum: number, charge: any) => sum + (charge.amount || 0), 0);
+    const legacyAdditionalTotal = additionalCharges.reduce((sum: number, charge: any) => sum + (charge.amount || 0), 0);
     
-    const finalAmount = order.finalAmount || (itemsTotal + additionalTotal);
+    const grandTotal = order.grandTotal || (itemsTotal + additionalTotal + legacyAdditionalTotal);
     
-    return Math.max(0, finalAmount - paidAmount);
+    return Math.max(0, grandTotal - paidAmount);
+  };
+  
+  // Check if order is fully paid
+  const isOrderPaid = (order: any) => {
+    // Check unified amountDue
+    if (order.amountDue !== undefined && order.amountDue !== null) {
+      return order.amountDue <= 0;
+    }
+    
+    // Check payment status
+    if (order.payment?.status === 'completed' && (order.additionalTotal || 0) === 0) {
+      return true;
+    }
+    
+    // Calculate
+    return calculateUnpaidAmount(order) <= 0;
+  };
+  
+  // Get payment method display
+  const getPaymentMethodDisplay = (order: any) => {
+    const method = order.payment?.method || order.items?.[0]?.payment?.method || '';
+    if (method.toLowerCase() === 'phonepe') return '💳 PhonePe';
+    if (method.toLowerCase() === 'pas') return '💵 Pay After Service';
+    if (method === 'card') return '💳 Card';
+    if (method === 'upi') return '📱 UPI';
+    return method || 'Pay After Service';
   };
 
   // Handle Pay Now for unpaid orders
@@ -2012,18 +2052,13 @@ export default function AccountPage() {
                               <div className="bg-primary-600 px-4 py-2.5 flex items-center justify-between">
                                 <div className="flex items-center gap-2">
                                   <span className="font-bold text-white text-sm">#{order.id.slice(-8).toUpperCase()}</span>
-                                  {/* Show overall payment status if items have payment info */}
-                                  {order.items?.[0]?.payment && (
-                                    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                                      order.items.every((item: any) => item.payment?.status === 'completed') ? 'bg-green-500 text-white' :
-                                      order.items.some((item: any) => item.payment?.status === 'failed') ? 'bg-red-500 text-white' :
-                                      'bg-yellow-500 text-white'
-                                    }`}>
-                                      {order.items.every((item: any) => item.payment?.status === 'completed') ? 'All Paid' :
-                                       order.items.some((item: any) => item.payment?.status === 'failed') ? 'Payment Failed' :
-                                       'Payment Pending'}
-                                    </span>
-                                  )}
+                                  {/* Show payment status using unified tracking */}
+                                  <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                                    isOrderPaid(order) ? 'bg-green-500 text-white' :
+                                    'bg-yellow-500 text-white'
+                                  }`}>
+                                    {isOrderPaid(order) ? '✅ Paid' : '⚠️ Payment Due'}
+                                  </span>
                                 </div>
                                 <div className="flex items-center gap-3 text-white">
                                   <span className="text-sm">
@@ -2034,10 +2069,11 @@ export default function AccountPage() {
                                   </span>
                                   <div className="ml-auto">
                                     <span className="text-xl font-bold">
-                                      ₹{(order.items?.reduce((sum: number, item: any) => sum + (item.payment?.total || item.price * item.quantity), 0) || 0).toLocaleString()}
+                                      ₹{(order.grandTotal || order.total || order.items?.reduce((sum: number, item: any) => sum + (item.payment?.total || item.price * item.quantity), 0) || 0).toLocaleString()}
                                     </span>
                                     <span className="text-xs ml-1 opacity-80">
-                                      {order.items?.[0]?.payment?.method === 'card' ? 'Card' :
+                                      {getPaymentMethodDisplay(order).includes('PhonePe') ? 'PhonePe' :
+                                       getPaymentMethodDisplay(order).includes('Pay After') ? 'PAS' :
                                        order.items?.[0]?.payment?.method === 'upi' ? 'UPI' :
                                        order.items?.[0]?.payment?.method === 'phonepe' ? 'PhonePe' :
                                        order.items?.[0]?.payment?.method === 'pas' ? 'PAS' : ''}
@@ -2339,10 +2375,21 @@ export default function AccountPage() {
                                 </div>
                               </div>
 
-                              {/* Pay Now Button - Show for completed/partial-completed orders with unpaid amount */}
+                              {/* Pay Now Button - Show when there's unpaid amount */}
                               {(() => {
                                 const unpaidAmount = calculateUnpaidAmount(order);
-                                const showPayNow = (order.status === 'completed' || order.status === 'partial-completed') && unpaidAmount > 0;
+                                const isPAS = (order.payment?.method || '').toLowerCase() === 'pas';
+                                const hasAdditionalServices = (order.additionalTotal || 0) > 0 || (order.additionalServices?.length || 0) > 0;
+                                
+                                // Show Pay Now for:
+                                // 1. Completed orders with PAS payment method
+                                // 2. Any order with additional services added
+                                // 3. Orders that have unpaid amount
+                                const showPayNow = unpaidAmount > 0 && (
+                                  order.status === 'completed' || 
+                                  order.status === 'partial-completed' ||
+                                  (order.status === 'active' && hasAdditionalServices)
+                                );
                                 
                                 return showPayNow && (
                                   <div className={`px-4 py-3 border-t-2 ${
@@ -2353,14 +2400,18 @@ export default function AccountPage() {
                                     <div className="flex items-center justify-between mb-2">
                                       <div>
                                         <div className="text-sm font-semibold text-gray-900">
-                                          {order.status === 'partial-completed' ? '⚠️ Payment Required to Complete Service' : 'Payment Pending'}
+                                          {order.status === 'partial-completed' ? '⚠️ Payment Required to Complete Service' : 
+                                           order.status === 'active' ? '💳 Additional Services Added' :
+                                           isPAS ? '💵 Pay After Service' : 'Payment Pending'}
                                         </div>
                                         <div className="text-xs text-gray-600">
                                           {order.status === 'partial-completed' 
                                             ? 'Service partially completed. Pay now to proceed with completion.'
-                                            : (order.payment?.method === 'cod' || order.payment?.method === 'pas' 
-                                              ? 'Pay After Service (PAS)'
-                                              : 'Additional charges added')}
+                                            : isPAS && !hasAdditionalServices
+                                            ? 'Pay for your completed service'
+                                            : hasAdditionalServices
+                                            ? `Original: ₹${(order.total || 0).toLocaleString()} + Additional: ₹${(order.additionalTotal || 0).toLocaleString()}`
+                                            : 'Payment required to download invoice'}
                                         </div>
                                       </div>
                                       <div className="text-right">

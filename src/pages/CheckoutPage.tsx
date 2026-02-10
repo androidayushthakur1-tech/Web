@@ -652,6 +652,13 @@ function CheckoutPage() {
           .filter(Boolean)
       )) as string[];
 
+      // Extract service names for provider matching (IMPORTANT)
+      const serviceNames = Array.from(new Set(
+        cart.cartItems
+          .map(item => item.name)
+          .filter(Boolean)
+      )) as string[];
+
       // Transform cart items to include scheduling and payment for each item
       const phonepeOrderItems: OrderItem[] = cart.cartItems.map(item => {
         let itemSubtotal = item.price * item.quantity;
@@ -683,10 +690,12 @@ function CheckoutPage() {
         };
       });
 
-      // Prepare order data
+      // Prepare order data with unified structure
       const phonepeOrderData: any = {
         userId: auth.user.uid,
+        userInfo: auth.user.uid, // For legacy compatibility
         items: phonepeOrderItems,
+        serviceNames, // For provider matching
         ...(tags.length > 0 && { tags }), // Only include tags field if tags exist
         address: {
           fullName: formData.fullName,
@@ -701,16 +710,43 @@ function CheckoutPage() {
           pincode: formData.pincode || '',
           address: formData.address || '',
         },
+        // Scheduling - first item's schedule as primary
+        scheduling: {
+          date: phonepeOrderItems[0]?.scheduling?.date || '',
+          time: phonepeOrderItems[0]?.scheduling?.time || '',
+        },
         payment: {
           method: 'phonepe',
-          status: 'pending', // Will be updated after payment verification
+          status: 'pending', // Will be updated to 'completed' after payment verification
+          amount: total,
           subtotal,
           total,
+          transactionId: null,
+          paidAt: null,
           ...(appliedPromo && {
             promoCode: appliedPromo.code,
             discount: discount
           })
         },
+        // Additional services tracking (empty initially)
+        additionalServices: [],
+        // Price breakdown
+        subtotal: subtotal,
+        discount: discount,
+        total: total,
+        additionalTotal: 0,
+        grandTotal: total,
+        amountPaid: 0, // Will be updated to total after PhonePe success
+        amountDue: total, // Will be updated to 0 after PhonePe success
+        // Provider fields (will be set when provider accepts)
+        providerId: null,
+        providerName: null,
+        providerPhone: null,
+        // Timestamps
+        confirmedAt: null,
+        startedAt: null,
+        completedAt: null,
+        cancelledAt: null,
         status: 'pending', // Will be updated to 'placed' after payment success
         createdAt: new Date().toISOString(),
       };
@@ -840,6 +876,13 @@ function CheckoutPage() {
           .filter(Boolean)
       )) as string[];
 
+      // Extract service names for provider matching (IMPORTANT)
+      const serviceNames = Array.from(new Set(
+        cart.cartItems
+          .map(item => item.name)
+          .filter(Boolean)
+      )) as string[];
+
       // Transform cart items to include scheduling and payment for each item
       const orderItems: OrderItem[] = cart.cartItems.map(item => {
         // Calculate item total (price * quantity + addons)
@@ -873,10 +916,12 @@ function CheckoutPage() {
         };
       });
 
-      // Create order data
+      // Create order data with unified structure
       const orderData: OrderData = {
         userId: auth.user.uid,
+        userInfo: auth.user.uid, // For legacy compatibility
         items: orderItems,
+        serviceNames, // For provider matching
         ...(tags.length > 0 && { tags }), // Only include tags field if tags exist
         address: {
           fullName: formData.fullName,
@@ -891,18 +936,45 @@ function CheckoutPage() {
           pincode: formData.pincode || '',
           address: formData.address || '',
         },
+        // Scheduling - first item's schedule as primary
+        scheduling: {
+          date: orderItems[0]?.scheduling?.date || '',
+          time: orderItems[0]?.scheduling?.time || '',
+        },
         createdAt: new Date().toISOString(),
-        // Store payment summary so frontend and admin views can display totals reliably
+        // Store payment summary - unified structure
         payment: {
           method: formData.paymentMethod,
-          status: 'pending',
+          status: 'pending', // Will be 'completed' after PhonePe success, stays 'pending' for PAS
+          amount: total,
           subtotal: subtotal,
           total: total,
+          transactionId: null,
+          paidAt: null,
           ...(appliedPromo && { promoCode: appliedPromo.code, discount })
         } as any,
+        // Additional services tracking (empty initially, populated by provider during service)
+        additionalServices: [],
+        // Price breakdown
+        subtotal: subtotal,
+        discount: discount,
+        total: total,
+        additionalTotal: 0,
+        grandTotal: total,
+        amountPaid: formData.paymentMethod === 'pas' ? 0 : total, // PAS: nothing paid yet
+        amountDue: formData.paymentMethod === 'pas' ? total : 0, // PAS: full amount due
         // Explicit total fields for compatibility with other views
         totalAmount: total,
         finalAmount: total,
+        // Provider fields (will be set when provider accepts)
+        providerId: null,
+        providerName: null,
+        providerPhone: null,
+        // Timestamps
+        confirmedAt: null,
+        startedAt: null,
+        completedAt: null,
+        cancelledAt: null,
       };
 
       // Log order data before saving
