@@ -40,6 +40,7 @@ export default defineConfig({
   server: {
     port: 3000,
     open: true,
-    host: true
+    host: true,
+    allowedHosts: ['work-1-bwysfocqnpanctki.prod-runtime.all-hands.dev', 'work-2-bwysfocqnpanctki.prod-runtime.all-hands.dev']
   }
 })

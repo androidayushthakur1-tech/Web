@@ -27,11 +27,13 @@ export interface CartItem {
 
 export interface CartContextType {
   cartItems: CartItem[];
-  addToCart: (item: CartItem) => void;
+  addToCart: (item: CartItem) => { success: boolean; error?: string };
   removeFromCart: (id: string) => void;
   updateQuantity: (id: string, quantity: number) => void;
   clearCart: () => void;
   cartCount: number;
+  cartCategory: string | null; // Current cart category (null if empty)
+  canAddToCart: (item: CartItem) => { canAdd: boolean; reason?: string }; // Check before adding
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -272,7 +274,38 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(intervalId);
   }, [cartItems, isInitialized]);
 
-  const addToCart = (item: CartItem) => {
+  // Get current cart category (null if empty)
+  const cartCategory = cartItems.length > 0 ? (cartItems[0].category || null) : null;
+
+  // Check if an item can be added to cart (same category restriction)
+  const canAddToCart = (item: CartItem): { canAdd: boolean; reason?: string } => {
+    // If cart is empty, any item can be added
+    if (cartItems.length === 0) {
+      return { canAdd: true };
+    }
+    
+    // Get current cart category
+    const currentCategory = cartItems[0].category;
+    const itemCategory = item.category;
+    
+    // If categories don't match, can't add
+    if (currentCategory && itemCategory && currentCategory !== itemCategory) {
+      return { 
+        canAdd: false, 
+        reason: `You can only add services from the same category. Your cart contains "${currentCategory}" services. Clear your cart to add "${itemCategory}" services.`
+      };
+    }
+    
+    return { canAdd: true };
+  };
+
+  const addToCart = (item: CartItem): { success: boolean; error?: string } => {
+    
+    // Check category restriction
+    const checkResult = canAddToCart(item);
+    if (!checkResult.canAdd) {
+      return { success: false, error: checkResult.reason };
+    }
     
     // Generate unique cart item ID
     const cartItemId = generateCartItemId(item);
@@ -305,6 +338,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       
       return newCart;
     });
+    
+    return { success: true };
   };
 
   const removeFromCart = (cartItemId: string) => {
@@ -347,7 +382,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       removeFromCart,
       updateQuantity,
       clearCart,
-      cartCount
+      cartCount,
+      cartCategory,
+      canAddToCart
     }}>
       {children}
     </CartContext.Provider>

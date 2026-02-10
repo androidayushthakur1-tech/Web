@@ -265,21 +265,35 @@ export default function ServiceDetailPage() {
 
     if (type === 'cart') {
       // Add to cart using context
-      addToCart(cartItem);
+      const result = addToCart(cartItem);
       
-      // Show success message
-      setToastType('success');
-      setToastMessage('Service added to cart successfully!');
+      if (result.success) {
+        // Show success message
+        setToastType('success');
+        setToastMessage('Service added to cart successfully!');
+      } else {
+        // Show error message (e.g., category mismatch)
+        setToastType('error');
+        setToastMessage(result.error || 'Failed to add to cart');
+      }
       setShowToast(true);
-      setTimeout(() => setShowToast(false), 3000);
+      setTimeout(() => setShowToast(false), 5000);
       
       // Don't redirect, just stay on the page
     } else if (type === 'checkout' || type === 'book') {
       // Add to cart first
-      addToCart(cartItem);
+      const result = addToCart(cartItem);
       
-      // Redirect to cart page instead of checkout
-      navigate('/cart');
+      if (result.success) {
+        // Redirect to cart page instead of checkout
+        navigate('/cart');
+      } else {
+        // Show error message
+        setToastType('error');
+        setToastMessage(result.error || 'Failed to add to cart');
+        setShowToast(true);
+        setTimeout(() => setShowToast(false), 5000);
+      }
     }
   };
 
